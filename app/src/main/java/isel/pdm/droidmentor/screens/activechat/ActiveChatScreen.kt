@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.screens.activechat.components.ChatInputComponent
@@ -68,6 +69,8 @@ fun ActiveChatScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit
 ) {
+    // Collected only while the screen is visible; the ViewModel stops observing the messages after that
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     // setClipEntry is a suspend function, so copying runs in a coroutine tied to this screen.
     val scope = rememberCoroutineScope()
@@ -100,17 +103,9 @@ fun ActiveChatScreen(
 
             override fun onSend() = viewModel.send()
 
-            override fun onEditMessage(message: ChatMessage) {
-                Log.v(logTag, "Edit message ${message.id} clicked")
-                //viewModel.startEditing(message_id = message.id)
-                // TODO (phase D): edit the message
-            }
+            override fun onEditMessage(message: ChatMessage) = viewModel.startEditing(message.id)
 
-            override fun onCancelEdit() {
-                Log.v(logTag, "Cancel edit clicked")
-                //viewModel.cancelEditing()
-                // TODO (phase D): leave edit mode
-            }
+            override fun onCancelEdit() = viewModel.cancelEditing()
 
             // Block body, not `= scope.launch { }`: launch returns a Job, and the interface expects Unit.
             override fun onCopyMessage(message: ChatMessage) {
@@ -119,17 +114,9 @@ fun ActiveChatScreen(
                 }
             }
 
-            override fun onRegenerateMessage(message: ChatMessage) {
-                Log.v(logTag, "Regenerate message ${message.id} clicked")
-                //viewModel.regenerateMessage(message_id = message.id)
-                // TODO (phase D): regenerate the reply
-            }
+            override fun onRegenerateMessage(message: ChatMessage) = viewModel.regenerateMessage(message.id)
 
-            override fun onRetry() {
-                Log.v(logTag, "Retry clicked")
-                //viewModel.retry()
-                // TODO (phase C): retry the request to Gemini
-            }
+            override fun onRetry() = viewModel.retry()
 
             override fun onDismissError() = viewModel.dismissError()
         }
@@ -138,7 +125,7 @@ fun ActiveChatScreen(
     // The content handles the insets and draws its own background.
     Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0)) { innerPadding ->
         ActiveChatScreenContent(
-            state = viewModel.state,
+            state = state,
             actions = actions,
             assembleLogo = assembleLogo,
             modifier = Modifier.padding(innerPadding),

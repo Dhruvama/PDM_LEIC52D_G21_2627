@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryActivity
@@ -22,7 +23,9 @@ import isel.pdm.droidmentor.screens.titlescreen.TitleActivity
  */
 class ActiveChatActivity : ComponentActivity() {
 
-    private val viewModel by viewModels<ActiveChatScreenViewModel>()
+    private val viewModel: ActiveChatScreenViewModel by viewModels {
+        ActiveChatScreenViewModel.factory(application as DependenciesContainer)
+    }
     private val logTag = buildLogTag(this::class.java.simpleName)
 
     companion object {

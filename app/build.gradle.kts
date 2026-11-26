@@ -31,6 +31,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // android.util.Log (used by the ViewModels) does nothing in unit tests instead of throwing
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
