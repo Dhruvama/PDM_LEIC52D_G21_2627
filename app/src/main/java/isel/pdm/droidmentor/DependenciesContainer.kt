@@ -1,5 +1,6 @@
 package isel.pdm.droidmentor
 
+import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.history.ConversationRepository
 
@@ -16,4 +17,7 @@ interface DependenciesContainer {
 
     /** The messages of each saved chat. */
     val messageRepository: MessageRepository
+
+    /** The service that generates the mentor's replies. */
+    val llmProviderService: LlmProviderService
 }
