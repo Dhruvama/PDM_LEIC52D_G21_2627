@@ -157,7 +157,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.RATE_LIMITED), vm.current.status)
+        assertEquals(ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply), vm.current.status)
         assertEquals(listOf(Author.USER), vm.current.messages.map { it.author })
     }
 
@@ -169,7 +169,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.INVALID_KEY), vm.current.status)
+        assertEquals(ChatStatus.Failed(FailureReason.INVALID_KEY, ChatStatus.RetryAction.RequestReply), vm.current.status)
     }
 
     @Test
@@ -210,7 +210,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.UNKNOWN), vm.current.status)
+        assertEquals(ChatStatus.Failed(FailureReason.UNKNOWN, ChatStatus.RetryAction.ResendComposer), vm.current.status)
         assertEquals("Hello", vm.current.inputText)
         assertTrue(vm.current.messages.isEmpty())
     }

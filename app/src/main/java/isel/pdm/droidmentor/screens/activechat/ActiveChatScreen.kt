@@ -316,7 +316,7 @@ private fun ActiveChatScreenOfflinePreview() {
 private fun ActiveChatScreenErrorPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(
-            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.RATE_LIMITED)),
+            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply)),
             actions = PreviewActions,
         )
     }
@@ -327,7 +327,7 @@ private fun ActiveChatScreenErrorPreview() {
 private fun ActiveChatScreenInvalidKeyPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(
-            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.INVALID_KEY)),
+            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.INVALID_KEY, ChatStatus.RetryAction.RequestReply)),
             actions = PreviewActions,
         )
     }
