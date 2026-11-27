@@ -28,15 +28,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import isel.pdm.droidmentor.screens.chathistory.components.ChatHistoryItem
 import isel.pdm.droidmentor.screens.chathistory.components.ChatHistorySnackbarHost
 import isel.pdm.droidmentor.screens.chathistory.components.ChatHistoryTopBar
 import isel.pdm.droidmentor.screens.chathistory.components.ChatSearchField
 import isel.pdm.droidmentor.screens.chathistory.components.DeleteChatConfirmation
+import isel.pdm.droidmentor.screens.chathistory.components.DeleteFailureSnackbarEffect
 import isel.pdm.droidmentor.screens.chathistory.components.EmptyHistory
+import isel.pdm.droidmentor.screens.chathistory.components.LoadError
 import isel.pdm.droidmentor.screens.chathistory.components.NewChatButton
 import isel.pdm.droidmentor.screens.chathistory.components.NoResults
 import isel.pdm.droidmentor.screens.chathistory.components.UndoDeleteSnackbarEffect
+import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
@@ -68,54 +72,71 @@ fun ChatHistoryScreen(
     onOpenChat: (ChatSummary) -> Unit,
     onNewChat: () -> Unit,
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val undoableChat by viewModel.undoableChat.collectAsStateWithLifecycle()
+    val deleteFailure by viewModel.deleteFailure.collectAsStateWithLifecycle()
     ChatHistoryScreenContent(
-        state = viewModel.state,
-        deletedChat = viewModel.deletedChat,
+        state = state,
+        undoableChat = undoableChat,
+        deleteFailure = deleteFailure,
         onBackClick = onBack,
-        onSearchChange = { viewModel.updateSearch(it) },
+        onSearchChange = { viewModel.onSearchQueryChange(it) },
         onChatClick = onOpenChat,
-        onDeleteChat = { viewModel.deleteChat(it) },
-        onUndoDelete = { viewModel.undoDelete() },
-        onDeleteConfirmed = { viewModel.confirmDelete() },
+        onDeleteChat = { viewModel.onDeleteChat(it) },
+        onUndoDelete = { viewModel.onUndoDelete() },
+        onCommitDelete = { viewModel.onUndoExpired() },
         onNewChatClick = onNewChat,
+        onRetry = { viewModel.onRetry() },
+        onDeleteFailureShown = { viewModel.onDeleteFailureShown() },
     )
 }
 
 /**
  * Draws the whole Chat History screen from [state]: top bar, search field and the list of
  * saved chats (or a loading indicator, the empty state or a "no results" message), plus the
- * "Chat deleted · Undo" snackbar while [deletedChat] isn't `null`.
+ * "Chat deleted · Undo" snackbar while [undoableChat] isn't `null`.
  * Tapping "Delete" on a chat first asks for confirmation; [onDeleteChat] is only called once
  * the user confirms. Apart from that dialog, every user action is passed straight to a callback.
  *
  * @param state What the screen shows.
- * @param deletedChat The chat just deleted, while it can still be undone; `null` otherwise.
+ * @param undoableChat The chat whose deletion can still be undone; `null` if there is none.
+ * @param deleteFailure A chat that could not be deleted, to report in a snackbar; `null` if none.
  * @param onBackClick Called when the user taps the back button.
  * @param onSearchChange Called with the new text whenever the user types in the search field.
  * @param onChatClick Called with the chat the user tapped, to open it.
  * @param onDeleteChat Called with the chat the user confirmed they want to delete.
  * @param onUndoDelete Called when the user taps "Undo" in the snackbar.
- * @param onDeleteConfirmed Called when the snackbar goes away without "Undo" being tapped.
+ * @param onCommitDelete Called when the snackbar goes away without "Undo" being tapped.
  * @param onNewChatClick Called when the user taps "New chat".
+ * @param onRetry Called when the user taps "Retry" after the chats could not be loaded.
+ * @param onDeleteFailureShown Called once the snackbar for [deleteFailure] goes away.
  */
 @Composable
 private fun ChatHistoryScreenContent(
     state: ChatHistoryScreenState,
-    deletedChat: ChatSummary?,
+    undoableChat: ChatSummary?,
+    deleteFailure: DeleteChatFailure?,
     onBackClick: () -> Unit,
     onSearchChange: (String) -> Unit,
     onChatClick: (ChatSummary) -> Unit,
     onDeleteChat: (ChatSummary) -> Unit,
     onUndoDelete: () -> Unit,
-    onDeleteConfirmed: () -> Unit,
+    onCommitDelete: () -> Unit,
     onNewChatClick: () -> Unit,
+    onRetry: () -> Unit,
+    onDeleteFailureShown: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     UndoDeleteSnackbarEffect(
-        deletedChat = deletedChat,
+        undoableChat = undoableChat,
         snackbarHostState = snackbarHostState,
         onUndo = onUndoDelete,
-        onConfirmed = onDeleteConfirmed,
+        onUndoExpired = onCommitDelete,
+    )
+    DeleteFailureSnackbarEffect(
+        failure = deleteFailure,
+        snackbarHostState = snackbarHostState,
+        onShown = onDeleteFailureShown,
     )
 
     // Only the id is saved, so the dialog survives rotation without ChatSummary being Parcelable
@@ -177,6 +198,8 @@ private fun ChatHistoryScreenContent(
 
             ChatHistoryScreenState.Empty -> EmptyHistory(onNewChatClick = onNewChatClick, modifier = body)
 
+            is ChatHistoryScreenState.Error -> LoadError(onRetryClick = onRetry, modifier = body)
+
             is ChatHistoryScreenState.Loaded ->
                 if (state.visibleChats.isEmpty()) {
                     NoResults(query = state.searchQuery.trim(), modifier = body)
@@ -237,17 +260,25 @@ private fun PreviewContent(state: ChatHistoryScreenState, colors: AppColors = De
     DroidMentorTheme(colors = colors) {
         ChatHistoryScreenContent(
             state = state,
-            deletedChat = null,
+            undoableChat = null,
+            deleteFailure = null,
             onBackClick = { },
             onSearchChange = { },
             onChatClick = { },
             onDeleteChat = { },
             onUndoDelete = { },
-            onDeleteConfirmed = { },
+            onCommitDelete = { },
             onNewChatClick = { },
+            onRetry = { },
+            onDeleteFailureShown = { },
         )
     }
 }
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 860)
+@Composable
+private fun ChatHistoryScreenErrorPreview() =
+    PreviewContent(ChatHistoryScreenState.Error(RecoverablePersistenceException()))
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
 @Composable
@@ -291,26 +322,29 @@ private fun ChatHistoryScreenInteractivePreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         var chats by remember { mutableStateOf(previewChats) }
         var searchQuery by remember { mutableStateOf("") }
-        var deletedChat by remember { mutableStateOf<ChatSummary?>(null) }
-        val shown = chats.filter { it != deletedChat }
+        var undoableChat by remember { mutableStateOf<ChatSummary?>(null) }
+        val shown = chats.filter { it != undoableChat }
         ChatHistoryScreenContent(
             state =
                 if (shown.isEmpty()) ChatHistoryScreenState.Empty
                 else ChatHistoryScreenState.Loaded(shown, searchQuery),
-            deletedChat = deletedChat,
+            undoableChat = undoableChat,
+            deleteFailure = null,
             onBackClick = { },
             onSearchChange = { searchQuery = it },
             onChatClick = { },
             onDeleteChat = { chat ->
-                deletedChat?.let { chats = chats - it }
-                deletedChat = chat
+                undoableChat?.let { chats = chats - it }
+                undoableChat = chat
             },
-            onUndoDelete = { deletedChat = null },
-            onDeleteConfirmed = {
-                deletedChat?.let { chats = chats - it }
-                deletedChat = null
+            onUndoDelete = { undoableChat = null },
+            onCommitDelete = {
+                undoableChat?.let { chats = chats - it }
+                undoableChat = null
             },
             onNewChatClick = { },
+            onRetry = { },
+            onDeleteFailureShown = { },
         )
     }
 }

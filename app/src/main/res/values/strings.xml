@@ -119,9 +119,11 @@
     <string name="chat_history_search_hint">Search</string>
     <string name="chat_history_clear_search">Clear search</string>
     <string name="chat_history_no_results">No results for \"%1$s\"</string>
+    <string name="chat_history_load_error">Could not load your chats.</string>
     <string name="chat_history_today">Today</string>
     <string name="chat_history_chat_deleted">Chat deleted</string>
     <string name="chat_history_undo">Undo</string>
+    <string name="chat_history_delete_failed">Could not delete the chat.</string>
     <string name="chat_history_delete">Delete chat %1$s</string>
     <string name="chat_history_delete_dialog_title">Delete chat?</string>
     <string name="chat_history_delete_dialog_body">Are you sure you want to delete \"%1$s\"?</string>
