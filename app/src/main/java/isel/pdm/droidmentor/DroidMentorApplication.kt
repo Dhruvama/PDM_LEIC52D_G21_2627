@@ -1,7 +1,13 @@
 package isel.pdm.droidmentor
 
 import android.app.Application
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import isel.pdm.droidmentor.data.fakes.FakeConversationRepository
+import isel.pdm.droidmentor.data.gemini.GeminiApi
+import isel.pdm.droidmentor.data.gemini.GeminiLlmProviderService
+import isel.pdm.droidmentor.data.gemini.createGeminiHttpClient
+import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.data.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.data.fakes.FakeMessageRepository
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
@@ -9,6 +15,12 @@ import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.history.ConversationRepository
 import isel.pdm.droidmentor.screens.settings.AppColorsRepository
 import isel.pdm.droidmentor.screens.settings.settingsDataStore
+
+/** Temporary persona, until Dhruva's function builds it from the mentor settings. */
+private const val PLACEHOLDER_SYSTEM_INSTRUCTION =
+    "You are a senior Android developer mentoring a student. Answer about Kotlin, " +
+        "Jetpack Compose and Android architecture, clearly and with short code examples when useful. " +
+        "Answer in the language the student writes in."
 
 /** Application class: creates the objects shared by the whole app, once. */
 class DroidMentorApplication : DependenciesContainer, Application() {
@@ -23,9 +35,29 @@ class DroidMentorApplication : DependenciesContainer, Application() {
         FakeMessageRepository()
     }
 
-    /** Mentor's replies. Canned replies until the Ktor implementation exists. */
+    /** The HTTP client for Gemini. */
+    private val geminiHttpClient: HttpClient by lazy {
+        createGeminiHttpClient(engine = OkHttp.create())
+    }
+
+    /** Sends the requests to Gemini, shared by everything that talks to it (replies, key validation). */
+    private val geminiApi: GeminiApi by lazy {
+        GeminiApi(client = geminiHttpClient)
+    }
+
+    /**
+     * Mentor's replies, from Gemini. Without a key in local.properties (GEMINI_API_KEY), the
+     * fake's canned replies are used instead, so the app works without one.
+     */
     override val llmProviderService: LlmProviderService by lazy {
-        FakeLlmProviderService()
+        if (BuildConfig.GEMINI_API_KEY.isBlank()) FakeLlmProviderService()
+        else GeminiLlmProviderService(
+            api = geminiApi,
+            // TODO: from the SettingsRepository / ApiKeyRepository (Paulo)
+            settings = { MentorSettings(apiKey = BuildConfig.GEMINI_API_KEY) },
+            // TODO: the persona function published by Dhruva
+            systemInstruction = { PLACEHOLDER_SYSTEM_INSTRUCTION },
+        )
     }
 
     /** Colors chosen by the user. */
