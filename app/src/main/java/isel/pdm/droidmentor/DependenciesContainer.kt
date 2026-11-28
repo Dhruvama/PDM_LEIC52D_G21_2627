@@ -1,7 +1,11 @@
 package isel.pdm.droidmentor
 
+import isel.pdm.droidmentor.data.datastore.CredentialsRepository
+import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
+import isel.pdm.droidmentor.data.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
+import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ConversationRepository
 
 /**
@@ -18,6 +22,20 @@ interface DependenciesContainer {
     /** The messages of each saved chat. */
     val messageRepository: MessageRepository
 
+    val connectivityObserver: ConnectivityObserver
+
     /** The service that generates the mentor's replies. */
     val llmProviderService: LlmProviderService
+
+    /** The repository's session*/
+    val sessionRepository: SessionRepository
+
+    /** The repository's credentials*/
+    val credentialsRepository: CredentialsRepository
+
+    /** The repository's mentor settings*/
+    val mentorSettingsRepository: MentorSettingsRepository
+
+    /** The validator that tests Gemini API Keys. */
+    val apiKeyValidator: isel.pdm.droidmentor.domain.chat.ApiKeyValidator
 }

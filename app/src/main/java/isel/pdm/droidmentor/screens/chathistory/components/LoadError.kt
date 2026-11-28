@@ -1,5 +1,6 @@
 package isel.pdm.droidmentor.screens.chathistory.components
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ const val LOAD_ERROR_RETRY_TAG = "load_error_retry"
  *
  * @param onRetryClick Called when the user taps "Retry".
  */
+@SuppressLint("SuspiciousIndentation")
 @Composable
 fun LoadError(onRetryClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current

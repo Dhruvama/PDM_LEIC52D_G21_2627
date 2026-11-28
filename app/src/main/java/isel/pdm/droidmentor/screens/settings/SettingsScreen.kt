@@ -45,6 +45,7 @@ import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
 import isel.pdm.droidmentor.ui.theme.systemAppColors
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun SettingsScreen(
@@ -53,6 +54,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
     val actions = remember(viewModel, onGetApiKey, onBack) {
         object : SettingsActions {
             override fun onColorsChange(colors: AppColors) = viewModel.changeColors(colors)
@@ -63,11 +66,11 @@ fun SettingsScreen(
             override fun onUseSystemColors() = viewModel.useSystemColors()
             override fun onGetApiKey() = onGetApiKey.invoke()
             override fun onBack() = onBack.invoke()
-            // Assume-se que o ViewModel tem esta função com este nome
             override fun onMentorSettingsChange(settings: MentorSettings) = viewModel.updateMentorSettings(settings)
         }
     }
-    SettingsScreenContent(state = viewModel.state, actions = actions, modifier = modifier)
+
+    SettingsScreenContent(state = state, actions = actions, modifier = modifier)
 }
 
 @Composable

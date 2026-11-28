@@ -10,4 +10,8 @@
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>
 -->
+    <!-- Não queremos guardar chaves secretas ou sessões locais no Google Drive do utilizador -->
+    <exclude domain="sharedpref" path="credentials.xml" />
+    <exclude domain="sharedpref" path="session.xml" />
+    <exclude domain="sharedpref" path="settings.xml" />
 </full-backup-content>

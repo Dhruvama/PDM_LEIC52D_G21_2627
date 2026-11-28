@@ -1,27 +1,26 @@
 package isel.pdm.droidmentor.screens.settings
 
 import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.DroidMentorApplication
 import isel.pdm.droidmentor.buildLogTag
+import isel.pdm.droidmentor.data.datastore.CredentialsRepository
+import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.ui.theme.AppColors
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Everything the color part of the Settings screen displays.
- *
- * @property colors Colors being edited, or `null` to use the system colors.
- * @property topLinked The top accent follows the top glow.
- * @property bottomLinked The bottom accent follows the bottom glow.
- * @property loaded `false` until the saved colors have been read.
+ * Everything the Settings screen displays.
  */
 data class SettingsScreenState(
     val colors: AppColors? = null,
@@ -31,73 +30,117 @@ data class SettingsScreenState(
     val mentor: MentorSettings = MentorSettings(),
 )
 
-/** ViewModel of the Settings screen. Reads and saves the colors in [repository]. */
-class SettingsViewModel(private val repository: AppColorsRepository) : ViewModel() {
+/**
+ * The part of the state that belongs only to this screen and changes in real-time
+ * without hitting the disk (e.g. while dragging color sliders).
+ */
+private data class LocalSettingsState(
+    val draftColors: AppColors? = null,
+    val isEditingColors: Boolean = false, // True if the user is actively changing colors
+    val topLinked: Boolean = true,
+    val bottomLinked: Boolean = true
+)
+
+class SettingsViewModel(
+    private val colorsRepository: AppColorsRepository,
+    private val mentorSettingsRepository: MentorSettingsRepository,
+    private val credentialsRepository: CredentialsRepository
+) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
 
-    /** What the screen shows. Only this ViewModel changes it. */
-    var state by mutableStateOf(SettingsScreenState())
-        private set
+    private val _local = MutableStateFlow(LocalSettingsState())
 
-    init {
-        viewModelScope.launch {
-            val saved = repository.colors.first()
-            state = SettingsScreenState(
-                colors = saved,
-                topLinked = saved?.let { it.top.rawAccent == it.top.glow } ?: true,
-                bottomLinked = saved?.let { it.bottom.rawAccent == it.bottom.glow } ?: true,
-                loaded = true,
-            )
-            Log.v(logTag, "colors loaded: ${saved != null}")
-        }
-    }
+    /**
+     * Combines the local UI state (draft colors, linking) with the persistent DataStore flows.
+     */
+    val state: StateFlow<SettingsScreenState> = combine(
+        _local,
+        colorsRepository.colors,
+        mentorSettingsRepository.settings,
+        credentialsRepository.apiKey
+    ) { local, savedColors, savedMentor, savedKey ->
+        val loadedMentorSettings = savedMentor.copy(apiKey = savedKey ?: "")
+
+        // Se estivermos no modo de edição (isEditingColors), mostramos as "draftColors" do _local.
+        // Caso contrário, mostramos o que está efetivamente guardado no repositório.
+        val displayColors = if (local.isEditingColors) local.draftColors else savedColors
+
+        // Atualizar as flags de linked na primeira vez que as cores carregam
+        // ou se não houverem drafts.
+        val topLink = if (local.isEditingColors) local.topLinked else (displayColors?.let { it.top.rawAccent == it.top.glow } ?: true)
+        val bottomLink = if (local.isEditingColors) local.bottomLinked else (displayColors?.let { it.bottom.rawAccent == it.bottom.glow } ?: true)
+
+        SettingsScreenState(
+            colors = displayColors,
+            topLinked = topLink,
+            bottomLinked = bottomLink,
+            loaded = true, // We assume true since the flow started emitting
+            mentor = loadedMentorSettings
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000), // Mantém a subscrição ativa durante config changes
+        initialValue = SettingsScreenState()
+    )
 
     /** Changes the colors being edited, without saving (so the screen updates live). */
     fun changeColors(colors: AppColors) {
-        state = state.copy(colors = colors)
+        _local.update { it.copy(draftColors = colors, isEditingColors = true) }
     }
 
-    /** Sets whether the top accent follows the top glow. */
     fun changeTopLinked(linked: Boolean) {
-        state = state.copy(topLinked = linked)
+        _local.update { it.copy(topLinked = linked, isEditingColors = true) }
     }
 
-    /** Sets whether the bottom accent follows the bottom glow. */
     fun changeBottomLinked(linked: Boolean) {
-        state = state.copy(bottomLinked = linked)
+        _local.update { it.copy(bottomLinked = linked, isEditingColors = true) }
     }
 
-    /** Saves the colors currently being edited. */
+    /** Saves the colors currently being edited and exits draft mode. */
     fun saveColors() {
-        val colors = state.colors ?: return
-        viewModelScope.launch { repository.save(colors) }
+        val colorsToSave = _local.value.draftColors ?: return
+        viewModelScope.launch {
+            colorsRepository.save(colorsToSave)
+            // Sai do modo de edição para que a UI passe a ler as cores do repositório novamente
+            _local.update { it.copy(isEditingColors = false, draftColors = null) }
+        }
     }
 
-    /** Uses a ready-made theme and saves it. */
     fun applyPreset(preset: AppColors) {
-        state = state.copy(
-            colors = preset,
-            topLinked = preset.top.rawAccent == preset.top.glow,
-            bottomLinked = preset.bottom.rawAccent == preset.bottom.glow,
-        )
-        viewModelScope.launch { repository.save(preset) }
+        viewModelScope.launch {
+            colorsRepository.save(preset)
+            _local.update { it.copy(isEditingColors = false, draftColors = null) }
+        }
     }
 
-    /** Goes back to the system colors and removes the saved ones. */
     fun useSystemColors() {
-        state = state.copy(colors = null, topLinked = true, bottomLinked = true)
-        viewModelScope.launch { repository.save(null) }
+        viewModelScope.launch {
+            colorsRepository.save(null)
+            _local.update { it.copy(isEditingColors = false, draftColors = null) }
+        }
     }
 
     fun updateMentorSettings(newSettings: MentorSettings) {
-        state = state.copy(mentor = newSettings)
+        viewModelScope.launch {
+            mentorSettingsRepository.saveSettings(newSettings)
+            if (newSettings.apiKey.isBlank()) {
+                credentialsRepository.clear()
+            } else {
+                credentialsRepository.saveApiKey(newSettings.apiKey)
+            }
+        }
     }
 
     companion object {
-        /** Factory that gives the ViewModel the app's repository. */
         fun factory(app: DroidMentorApplication) = viewModelFactory {
-            initializer { SettingsViewModel(app.appColorsRepository) }
+            initializer {
+                SettingsViewModel(
+                    colorsRepository = app.appColorsRepository,
+                    mentorSettingsRepository = app.mentorSettingsRepository,
+                    credentialsRepository = app.credentialsRepository
+                )
+            }
         }
     }
 }
