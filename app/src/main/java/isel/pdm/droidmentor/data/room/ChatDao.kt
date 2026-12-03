@@ -14,10 +14,10 @@ private const val SELECT_SUMMARIES = """
     SELECT c.id, c.title,
            COALESCE(latest.text, '') AS last_message,
            COALESCE(latest.sent_at, c.created_at) AS last_updated,
-           (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
-    FROM conversations c
+           (SELECT COUNT(*) FROM messages m WHERE m.chat_id = c.id) AS message_count
+    FROM chats c
     LEFT JOIN messages latest
-           ON latest.id = (SELECT MAX(m.id) FROM messages m WHERE m.conversation_id = c.id)
+           ON latest.id = (SELECT MAX(m.id) FROM messages m WHERE m.chat_id = c.id)
 """
 
 /** Most recently updated first. Chats updated at the same instant are sorted by creation. */
@@ -27,7 +27,7 @@ private const val MOST_RECENT_FIRST = "ORDER BY last_updated DESC, c.id DESC"
  * Data access object for the saved chats. Listings are sorted by last update, most recent first.
  */
 @Dao
-abstract class ConversationDao {
+abstract class ChatDao {
 
     /** Every chat. Emits again whenever the chats or their messages change. */
     @Query("$SELECT_SUMMARIES $MOST_RECENT_FIRST")
@@ -43,7 +43,7 @@ abstract class ConversationDao {
         $SELECT_SUMMARIES
         WHERE c.title LIKE '%' || :text || '%' ESCAPE '\'
            OR EXISTS (SELECT 1 FROM messages m
-                      WHERE m.conversation_id = c.id
+                      WHERE m.chat_id = c.id
                         AND m.text LIKE '%' || :text || '%' ESCAPE '\')
         $MOST_RECENT_FIRST
         """
@@ -67,13 +67,13 @@ abstract class ConversationDao {
      * @return The identifier of the inserted chat.
      */
     @Insert
-    abstract suspend fun insert(conversation: Conversation): Long
+    abstract suspend fun insert(chat: Chat): Long
 
     /**
      * Deletes the given chat, along with its messages (CASCADE).
      * @return The number of deleted chats (0 or 1).
      */
-    @Query("DELETE FROM conversations WHERE id = :id")
+    @Query("DELETE FROM chats WHERE id = :id")
     abstract suspend fun delete(id: Long): Int
 }
 

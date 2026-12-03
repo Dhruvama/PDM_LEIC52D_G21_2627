@@ -40,7 +40,7 @@ class ActiveChatActivity : ComponentActivity() {
          * Navigates to [ActiveChatActivity], fading it in over [origin].
          * @param origin the activity that is currently showing, used to start this one.
          * @param assembleLogo if true, the particle logo assembles from a cloud (Title screen transition).
-         * @param conversationId the saved chat to open, or `null` (the default) for a new chat.
+         * @param chatId the saved chat to open, or `null` (the default) for a new chat.
          */
         fun navigateFrom(origin: ComponentActivity, assembleLogo: Boolean = false, chatId: Long? = null) {
             val msg = Intent(origin, ActiveChatActivity::class.java)

@@ -18,15 +18,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Tests for [RoomConversationRepository] and [ConversationDao]. The names have no spaces because
+ * Tests for [RoomChatRepository] and [ChatDao]. The names have no spaces because
  * they are not allowed in the Android versions below API 30.
  */
 @RunWith(AndroidJUnit4::class)
-class RoomConversationRepositoryTest {
+class RoomChatRepositoryTest {
 
     private lateinit var database: AppDatabase
     private lateinit var messages: RoomMessageRepository
-    private lateinit var sut: RoomConversationRepository
+    private lateinit var sut: RoomChatRepository
 
     /** The current time for the repositories, controlled by each test. */
     private var time = 0L
@@ -35,7 +35,7 @@ class RoomConversationRepositoryTest {
     fun setUp() {
         database = createTestDatabase()
         messages = RoomMessageRepository(database.messageDao(), now = { time })
-        sut = RoomConversationRepository(database.conversationDao(), now = { time })
+        sut = RoomChatRepository(database.chatDao(), now = { time })
     }
 
     @After
@@ -44,7 +44,7 @@ class RoomConversationRepositoryTest {
     }
 
     private suspend fun search(text: String): List<Long> =
-        database.conversationDao().search(text).first().map { it.id }
+        database.chatDao().search(text).first().map { it.id }
 
     // Creating and listing
 
@@ -223,7 +223,7 @@ class RoomConversationRepositoryTest {
     @Test
     fun database_errors_are_reported_as_unrecoverable() = runTest {
         // Arrange
-        database.openHelper.writableDatabase.execSQL("DROP TABLE conversations")
+        database.openHelper.writableDatabase.execSQL("DROP TABLE chats")
 
         // Act & Assert
         try {

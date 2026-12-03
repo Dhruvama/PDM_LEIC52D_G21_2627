@@ -21,7 +21,7 @@ import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,7 +47,7 @@ private const val TITLE_MAX_LENGTH = 30
  * ViewModel of the Active Chat screen.
  *
  * Opens the saved chat with the given [initialChatId], or starts as a new chat when it is
- * `null`: a new chat is only created in [conversationRepository] when the first message is sent.
+ * `null`: a new chat is only created in [chatRepository] when the first message is sent.
  * From then on, the messages shown are the ones saved in [messageRepository].
  *
  * The [state] is derived from two sources, like the course example's ViewModels:
@@ -64,7 +64,7 @@ private const val TITLE_MAX_LENGTH = 30
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveChatScreenViewModel(
-    private val conversationRepository: ConversationRepository,
+    private val chatRepository: ChatRepository,
     private val messageRepository: MessageRepository,
     private val llmService: LlmProviderService,
     initialChatId: Long? = null,
@@ -402,7 +402,7 @@ class ActiveChatScreenViewModel(
      * @throws PersistenceException If the chat or the message cannot be saved.
      */
     private suspend fun saveUserMessage(text: String, image: Uri?): Long {
-        val chatId = currentChatId ?: conversationRepository.create(text).also { openChat(it) }
+        val chatId = currentChatId ?: chatRepository.create(text).also { openChat(it) }
         messageRepository.add(chatId, Author.USER, text, image?.toJavaUri())
         return chatId
     }
@@ -428,13 +428,13 @@ class ActiveChatScreenViewModel(
 
     /**
      * Shows the saved title of the chat with the given [chatId], read once from
-     * [ConversationRepository.chats]. If it cannot be read, or the chat does not exist, the
+     * [ChatRepository.chats]. If it cannot be read, or the chat does not exist, the
      * screen just shows no title: the messages are still observed (and their errors shown).
      */
     private fun loadTitle(chatId: Long) {
         viewModelScope.launch {
             val title = try {
-                conversationRepository.chats.first().find { it.id == chatId }?.title
+                chatRepository.chats.first().find { it.id == chatId }?.title
             } catch (e: PersistenceException) {
                 Log.w(logTag, "title of chat $chatId cannot be read", e)
                 return@launch
@@ -522,7 +522,7 @@ class ActiveChatScreenViewModel(
         fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
             initializer {
                 ActiveChatScreenViewModel(
-                    conversationRepository = dependencies.conversationRepository,
+                    chatRepository = dependencies.chatRepository,
                     messageRepository = dependencies.messageRepository,
                     llmService = dependencies.llmProviderService,
                     initialChatId = chatId,

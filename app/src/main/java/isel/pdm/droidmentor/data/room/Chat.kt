@@ -12,8 +12,8 @@ import androidx.room.PrimaryKey
  * @property title The chat's title, or null if it has none (e.g. its first message is only an image).
  * @property createdAt When the chat was created, in milliseconds since the epoch.
  */
-@Entity(tableName = "conversations")
-data class Conversation(
+@Entity(tableName = "chats")
+data class Chat(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val title: String?,

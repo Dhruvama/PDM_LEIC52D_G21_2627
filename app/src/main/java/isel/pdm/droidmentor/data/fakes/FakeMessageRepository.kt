@@ -40,26 +40,26 @@ class FakeMessageRepository(
      * Waits 300 ms before the first emission, to simulate reading from the database.
      * Changes to other chats do not emit again.
      *
-     * @param conversationId Id of the chat whose messages are observed.
+     * @param chatId Id of the chat whose messages are observed.
      * @return A flow with the messages of the chat, oldest first, or an empty list if it has none.
      */
-    override fun messages(conversationId: Long): Flow<List<ChatMessage>> = saved
-        .map { chats -> chats[conversationId].orEmpty() }
+    override fun messages(chatId: Long): Flow<List<ChatMessage>> = saved
+        .map { chats -> chats[chatId].orEmpty() }
         .distinctUntilChanged() // Changes to other chats don't emit again
         .onStart { delay(300.milliseconds) } // Simulate reading from the database
 
     /**
      * Waits 100 ms, to simulate writing to the database. Adding to a chat with no messages
-     * starts it; the chat is not checked against the [ConversationRepository].
+     * starts it; the chat is not checked against the [ChatRepository].
      *
-     * @param conversationId Id of the chat the message is added to.
+     * @param chatId Id of the chat the message is added to.
      * @param author Who wrote the message.
      * @param text The message body.
      * @param imageUri Image attached to the message, or `null` if there is none.
      * @return The id of the new message, unique across all chats.
      */
     override suspend fun add(
-        conversationId: Long,
+        chatId: Long,
         author: Author,
         text: String,
         imageUri: URI?,
@@ -67,7 +67,7 @@ class FakeMessageRepository(
         delay(100.milliseconds) // Simulate writing to the database
         val message = ChatMessage(nextId++, author, text, imageUri)
         val chats = saved.value
-        saved.value = chats + (conversationId to chats[conversationId].orEmpty() + message)
+        saved.value = chats + (chatId to chats[chatId].orEmpty() + message)
         return message.id
     }
 
@@ -75,22 +75,22 @@ class FakeMessageRepository(
      * Waits 100 ms, to simulate writing to the database. The edit and the deletion are a single
      * update of the state flow, so collectors never see one without the other.
      *
-     * @param conversationId Id of the chat to edit.
+     * @param chatId Id of the chat to edit.
      * @param messageId Id of the user message to edit.
      * @param newText New text of the message.
      * @return `true` if the message was edited; `false`, with nothing changed, if it is not in
      * that chat or was not written by [Author.USER].
      */
-    override suspend fun rewrite(conversationId: Long, messageId: Long, newText: String): Boolean {
+    override suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean {
         delay(100.milliseconds) // Simulate writing to the database
         val chats = saved.value
-        val messages = chats[conversationId].orEmpty()
+        val messages = chats[chatId].orEmpty()
         val position = messages.indexOfFirst { it.id == messageId }
         if (position == -1 || messages[position].author != Author.USER) return false
 
         // A single assignment, so the edit and the deletion are seen together, as in a transaction
         val edited = messages[position].copy(text = newText)
-        saved.value = chats + (conversationId to messages.take(position) + edited)
+        saved.value = chats + (chatId to messages.take(position) + edited)
         return true
     }
 
@@ -98,15 +98,15 @@ class FakeMessageRepository(
      * Waits 100 ms, to simulate writing to the database, even when there is nothing to delete.
      * Does nothing if the message is not in that chat.
      *
-     * @param conversationId Id of the chat to cut.
+     * @param chatId Id of the chat to cut.
      * @param messageId Id of the first message to delete; every message after it is deleted too.
      */
-    override suspend fun deleteFrom(conversationId: Long, messageId: Long) {
+    override suspend fun deleteFrom(chatId: Long, messageId: Long) {
         delay(100.milliseconds) // Simulate writing to the database
         val chats = saved.value
-        val messages = chats[conversationId] ?: return
+        val messages = chats[chatId] ?: return
         val position = messages.indexOfFirst { it.id == messageId }
         if (position == -1) return
-        saved.value = chats + (conversationId to messages.take(position))
+        saved.value = chats + (chatId to messages.take(position))
     }
 }

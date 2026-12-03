@@ -4,7 +4,7 @@ import androidx.room.ColumnInfo
 import isel.pdm.droidmentor.domain.history.ChatSummary
 
 /**
- * A chat as listed in the Chat History screen, computed by the queries of [ConversationDao] from
+ * A chat as listed in the Chat History screen, computed by the queries of [ChatDao] from
  * the chat and its messages (see [ChatSummary] for the meaning of each property).
  */
 data class ChatSummaryRow(

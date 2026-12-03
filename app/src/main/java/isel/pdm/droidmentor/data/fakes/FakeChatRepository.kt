@@ -1,7 +1,7 @@
 package isel.pdm.droidmentor.data.fakes
 
 import isel.pdm.droidmentor.domain.history.ChatSummary
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val TITLE_MAX_LENGTH = 30
 
 /**
- * A fake implementation of the [ConversationRepository] interface, keeping the chats in memory.
+ * A fake implementation of the [ChatRepository] interface, keeping the chats in memory.
  * We use it to have fine control over the repository behavior while developing the app.
  *
  * It is meant to be used only during development and in tests, confined to the main thread. It is
@@ -23,9 +23,9 @@ private const val TITLE_MAX_LENGTH = 30
  *
  * @param initialChats The chats that exist when the repository is created.
  */
-class FakeConversationRepository(
+class FakeChatRepository(
     initialChats: List<ChatSummary> = sampleChats,
-) : ConversationRepository {
+) : ChatRepository {
 
     private val saved = MutableStateFlow(initialChats)
 

@@ -13,14 +13,14 @@ import java.net.URI
 interface MessageRepository {
 
     /**
-     * The messages of the chat with the given [conversationId], oldest first.
+     * The messages of the chat with the given [chatId], oldest first.
      * Emits again whenever they change. Emits an empty list if the chat does not exist.
      * Fails with a [PersistenceException] if the messages cannot be read.
      */
-    fun messages(conversationId: Long): Flow<List<ChatMessage>>
+    fun messages(chatId: Long): Flow<List<ChatMessage>>
 
     /**
-     * Saves a new message at the end of the chat with the given [conversationId].
+     * Saves a new message at the end of the chat with the given [chatId].
      *
      * @param author Who wrote the message.
      * @param text The message body.
@@ -28,11 +28,11 @@ interface MessageRepository {
      * @return The id of the saved message.
      * @throws PersistenceException If the message cannot be saved.
      */
-    suspend fun add(conversationId: Long, author: Author, text: String, imageUri: URI? = null): Long
+    suspend fun add(chatId: Long, author: Author, text: String, imageUri: URI? = null): Long
 
     /**
      * Replaces the text of the user message with the given [messageId] with [newText] and deletes
-     * every message after it in the chat with the given [conversationId], all at once: either
+     * every message after it in the chat with the given [chatId], all at once: either
      * both happen or neither does. The message keeps its id, author and image.
      * Used to rewrite the chat from an edited user message.
      *
@@ -40,14 +40,14 @@ interface MessageRepository {
      * exist in that chat or was not written by [Author.USER].
      * @throws PersistenceException If the chat cannot be rewritten; nothing is changed.
      */
-    suspend fun rewrite(conversationId: Long, messageId: Long, newText: String): Boolean
+    suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean
 
     /**
      * Deletes the message with the given [messageId] and every message after it in the chat
-     * with the given [conversationId]. Used to regenerate a mentor reply: the reply is deleted
+     * with the given [chatId]. Used to regenerate a mentor reply: the reply is deleted
      * and the chat is sent again.
      * Does nothing if the message does not exist in that chat.
      * @throws PersistenceException If the messages cannot be deleted.
      */
-    suspend fun deleteFrom(conversationId: Long, messageId: Long)
+    suspend fun deleteFrom(chatId: Long, messageId: Long)
 }

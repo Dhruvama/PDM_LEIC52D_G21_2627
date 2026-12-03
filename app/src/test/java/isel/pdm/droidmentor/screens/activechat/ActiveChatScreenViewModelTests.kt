@@ -1,6 +1,6 @@
 package isel.pdm.droidmentor.screens.activechat
 
-import isel.pdm.droidmentor.data.fakes.FakeConversationRepository
+import isel.pdm.droidmentor.data.fakes.FakeChatRepository
 import isel.pdm.droidmentor.data.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.data.fakes.FakeMessageRepository
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
@@ -11,7 +11,7 @@ import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.history.ChatSummary
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -65,9 +65,9 @@ class ActiveChatScreenViewModelTests {
     /** Creates the ViewModel and collects its state until the test ends, like the screen does. */
     private fun TestScope.viewModel(
         llm: LlmProviderService = FakeLlmProviderService(),
-        conversationRepository: ConversationRepository = FakeConversationRepository(emptyList()),
+        chatRepository: ChatRepository = FakeChatRepository(emptyList()),
     ): ActiveChatScreenViewModel {
-        val vm = ActiveChatScreenViewModel(conversationRepository, FakeMessageRepository(), llm)
+        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm)
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -200,12 +200,12 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `a storage failure puts the message back in the composer`() = runTest(dispatcher) {
-        val failingConversationRepository = object : ConversationRepository {
+        val failingChatRepository = object : ChatRepository {
             override val chats = emptyFlow<List<ChatSummary>>()
             override suspend fun create(firstMessage: String): Long = throw RecoverablePersistenceException()
             override suspend fun delete(id: Long) {}
         }
-        val vm = viewModel(conversationRepository = failingConversationRepository)
+        val vm = viewModel(chatRepository = failingChatRepository)
 
         vm.type("Hello")
         advanceUntilIdle()
@@ -285,7 +285,7 @@ class ActiveChatScreenViewModelTests {
             messages.add(savedChat.id, Author.MENTOR, "Saved reply")
         }
         val vm = ActiveChatScreenViewModel(
-            conversationRepository = FakeConversationRepository(listOf(savedChat)),
+            chatRepository = FakeChatRepository(listOf(savedChat)),
             messageRepository = messages,
             llmService = llm,
             initialChatId = savedChat.id,

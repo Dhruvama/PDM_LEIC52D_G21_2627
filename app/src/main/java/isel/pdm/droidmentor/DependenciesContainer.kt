@@ -6,7 +6,7 @@ import isel.pdm.droidmentor.data.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 
 /**
  * The application's dependencies, shared by every screen.
@@ -17,7 +17,7 @@ import isel.pdm.droidmentor.domain.history.ConversationRepository
 interface DependenciesContainer {
 
     /** The saved chats, as shown in the Chat History screen. */
-    val conversationRepository: ConversationRepository
+    val chatRepository: ChatRepository
 
     /** The messages of each saved chat. */
     val messageRepository: MessageRepository

@@ -8,7 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.data.datastore.SessionRepository
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -17,13 +17,13 @@ import kotlinx.coroutines.launch
 
 /** Os possíveis destinos após a decisão de arranque. */
 sealed interface StartupDestination {
-    data class ActiveChat(val conversationId: Long) : StartupDestination
+    data class ActiveChat(val chatId: Long) : StartupDestination
     data object StayOnTitle : StartupDestination
 }
 
 class TitleViewModel(
     private val sessionRepository: SessionRepository,
-    private val conversationRepository: ConversationRepository
+    private val chatRepository: ChatRepository
 ) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
@@ -46,7 +46,7 @@ class TitleViewModel(
                 if (savedChatId != null) {
                     // 2. Fomos ver ao Room se essa conversa ainda existe na base de dados
                     // (Isto requer o DAO do Room que ainda vais fazer no Ponto 1. Para já simulamos a leitura)
-                    val chats = conversationRepository.chats.first()
+                    val chats = chatRepository.chats.first()
                     val chatStillExists = chats.any { it.id == savedChatId }
 
                     if (chatStillExists) {
@@ -75,7 +75,7 @@ class TitleViewModel(
             initializer {
                 TitleViewModel(
                     sessionRepository = dependencies.sessionRepository,
-                    conversationRepository = dependencies.conversationRepository
+                    chatRepository = dependencies.chatRepository
                 )
             }
         }

@@ -10,7 +10,7 @@ import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.data.datastore.SessionRepository
 import isel.pdm.droidmentor.data.datastore.credentialsDataStore
 import isel.pdm.droidmentor.data.datastore.sessionDataStore
-import isel.pdm.droidmentor.data.fakes.FakeConversationRepository
+import isel.pdm.droidmentor.data.fakes.FakeChatRepository
 import isel.pdm.droidmentor.data.gemini.GeminiApi
 import isel.pdm.droidmentor.data.gemini.GeminiLlmProviderService
 import isel.pdm.droidmentor.data.gemini.createGeminiHttpClient
@@ -22,7 +22,7 @@ import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.screens.settings.AppColorsRepository
 import isel.pdm.droidmentor.screens.settings.settingsDataStore
 
@@ -36,8 +36,8 @@ private const val PLACEHOLDER_SYSTEM_INSTRUCTION =
 class DroidMentorApplication : DependenciesContainer, Application() {
 
     /** Saved chats. In memory until the Room implementation exists. */
-    override val conversationRepository: ConversationRepository by lazy {
-        FakeConversationRepository()
+    override val chatRepository: ChatRepository by lazy {
+        FakeChatRepository()
     }
 
     /** Messages of each saved chat. In memory until the Room implementation exists. */

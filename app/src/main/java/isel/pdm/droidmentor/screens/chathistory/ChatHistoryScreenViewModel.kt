@@ -10,7 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.domain.history.matches
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenState.Empty
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenState.Error
@@ -81,7 +81,7 @@ data class DeleteChatFailure(val chat: ChatSummary, val error: PersistenceExcept
 
 /**
  * The view model for the Chat History screen. It is responsible for managing the state of the
- * screen and for interacting with the [ConversationRepository].
+ * screen and for interacting with the [ChatRepository].
  *
  * The screen lists the saved chats, which follow every change in the repository (including chats
  * created in other screens), and supports searching and deleting them. The search query is
@@ -102,7 +102,7 @@ data class DeleteChatFailure(val chat: ChatSummary, val error: PersistenceExcept
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatHistoryScreenViewModel(
-    private val repository: ConversationRepository,
+    private val repository: ChatRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -326,7 +326,7 @@ class ChatHistoryScreenViewModel(
             viewModelFactory {
                 initializer {
                     ChatHistoryScreenViewModel(
-                        dependencies.conversationRepository,
+                        dependencies.chatRepository,
                         createSavedStateHandle()
                     )
                 }

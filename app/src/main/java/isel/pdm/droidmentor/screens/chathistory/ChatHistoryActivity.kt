@@ -43,7 +43,7 @@ class ChatHistoryActivity : ComponentActivity() {
                         Log.v(logTag, "Chat ${it.id} clicked")
                         ActiveChatActivity.navigateFrom(
                             origin = this@ChatHistoryActivity,
-                            conversationId = it.id,
+                            chatId = it.id,
                         )
                     },
                     // TODO resolver ciclos na navegação (Chat → Histórico → Chat → Histórico...)

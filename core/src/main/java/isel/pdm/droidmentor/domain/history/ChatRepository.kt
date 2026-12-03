@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
  * Storage failures surface only as [PersistenceException]: thrown by the suspend functions
  * and emitted as the error of [chats].
  */
-interface ConversationRepository {
+interface ChatRepository {
     /**
      * Every saved chat, most recent first. Emits again whenever the chats change.
      * Fails with a [PersistenceException] if the chats cannot be read.

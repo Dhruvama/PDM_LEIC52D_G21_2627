@@ -13,7 +13,7 @@ import java.net.URI
 /**
  * A [MessageRepository] that stores the messages in a Room database.
  *
- * Messages can only be added to chats that exist, i.e. created by [RoomConversationRepository] in
+ * Messages can only be added to chats that exist, i.e. created by [RoomChatRepository] in
  * the same database. Adding to any other chat fails with a [PersistenceException].
  *
  * As required by the contract, errors are translated into [PersistenceException]s (see [translate]).
@@ -26,21 +26,21 @@ class RoomMessageRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) : MessageRepository {
 
-    override fun messages(conversationId: Long): Flow<List<ChatMessage>> =
-        dao.observeByConversation(conversationId)
+    override fun messages(chatId: Long): Flow<List<ChatMessage>> =
+        dao.observeByChat(chatId)
             .map { messages -> messages.map { it.toChatMessage() } }
             .distinctUntilChanged() // Room also emits when the messages of other chats change
             .catch { error -> throw translate(error, errorMessage = "Failed to read messages") }
 
     override suspend fun add(
-        conversationId: Long,
+        chatId: Long,
         author: Author,
         text: String,
         imageUri: URI?,
     ): Long = translatingErrors(errorMessage = "Failed to add message") {
         dao.insert(
             Message(
-                conversationId = conversationId,
+                chatId = chatId,
                 author = author,
                 text = text,
                 imageUri = imageUri,
@@ -49,14 +49,14 @@ class RoomMessageRepository(
         )
     }
 
-    override suspend fun rewrite(conversationId: Long, messageId: Long, newText: String): Boolean =
+    override suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean =
         translatingErrors(errorMessage = "Failed to rewrite message") {
-            dao.rewrite(conversationId, messageId, newText, sentAt = now())
+            dao.rewrite(chatId, messageId, newText, sentAt = now())
         }
 
-    override suspend fun deleteFrom(conversationId: Long, messageId: Long) {
+    override suspend fun deleteFrom(chatId: Long, messageId: Long) {
         translatingErrors(errorMessage = "Failed to delete messages") {
-            dao.deleteFrom(conversationId, messageId)
+            dao.deleteFrom(chatId, messageId)
         }
     }
 }

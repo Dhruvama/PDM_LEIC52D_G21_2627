@@ -10,7 +10,7 @@ import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
-import isel.pdm.droidmentor.domain.history.ConversationRepository
+import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.SEARCH_QUERY_KEY
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.STOP_TIMEOUT
 import kotlinx.coroutines.CompletableDeferred
@@ -56,7 +56,7 @@ class ChatHistoryScreenViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val repository = ControlledConversationRepository(SAMPLE_CHATS)
+    private val repository = ControlledChatRepository(SAMPLE_CHATS)
 
     /**
      * Collects the states published by the view model until the test ends, as the UI does. The
@@ -74,9 +74,9 @@ class ChatHistoryScreenViewModelTest {
      */
     private fun TestScope.createViewModel(
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
-        conversationRepo: ConversationRepository = repository,
+        chatRepo: ChatRepository = repository,
     ): ChatHistoryScreenViewModel {
-        val viewModel = ChatHistoryScreenViewModel(conversationRepo, savedStateHandle)
+        val viewModel = ChatHistoryScreenViewModel(chatRepo, savedStateHandle)
         collectStates(viewModel)
         return viewModel
     }
@@ -87,9 +87,9 @@ class ChatHistoryScreenViewModelTest {
      */
     private fun TestScope.createViewModelWithError(
         nextOutcome: Outcome,
-    ): Pair<ChatHistoryScreenViewModel, ControlledConversationRepository> {
-        val failingRepository = ControlledConversationRepository(SAMPLE_CHATS, outcome = Outcome.FAILS)
-        val viewModel = createViewModel(conversationRepo = failingRepository)
+    ): Pair<ChatHistoryScreenViewModel, ControlledChatRepository> {
+        val failingRepository = ControlledChatRepository(SAMPLE_CHATS, outcome = Outcome.FAILS)
+        val viewModel = createViewModel(chatRepo = failingRepository)
         failingRepository.outcome = nextOutcome
         return viewModel to failingRepository
     }
@@ -116,7 +116,7 @@ class ChatHistoryScreenViewModelTest {
     fun `viewmodel is loading while the chats are being read`() = runTest {
         // Act
         val viewModel = createViewModel(
-            conversationRepo = ControlledConversationRepository(SAMPLE_CHATS, outcome = Outcome.NEVER_EMITS)
+            chatRepo = ControlledChatRepository(SAMPLE_CHATS, outcome = Outcome.NEVER_EMITS)
         )
 
         // Assert
@@ -138,7 +138,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `is empty when there are no saved chats`() = runTest {
         // Act
-        val viewModel = createViewModel(conversationRepo = ControlledConversationRepository(emptyList()))
+        val viewModel = createViewModel(chatRepo = ControlledChatRepository(emptyList()))
 
         // Assert
         assertEquals(ChatHistoryScreenState.Empty, viewModel.state.value)
@@ -147,8 +147,8 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `follows the chats created elsewhere`() = runTest {
         // Arrange
-        val emptyRepository = ControlledConversationRepository(emptyList())
-        val viewModel = createViewModel(conversationRepo = emptyRepository)
+        val emptyRepository = ControlledChatRepository(emptyList())
+        val viewModel = createViewModel(chatRepo = emptyRepository)
 
         // Act - e.g. a chat started in the Active Chat screen
         emptyRepository.put(COROUTINES)
@@ -222,8 +222,8 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `read failure transitions to error state`() = runTest {
         // Act
-        val failingRepository = ControlledConversationRepository(SAMPLE_CHATS, outcome = Outcome.FAILS)
-        val viewModel = createViewModel(conversationRepo = failingRepository)
+        val failingRepository = ControlledChatRepository(SAMPLE_CHATS, outcome = Outcome.FAILS)
+        val viewModel = createViewModel(chatRepo = failingRepository)
 
         // Assert - The error instance is not compared, as coroutines may copy it (stack trace
         // recovery, enabled in debug mode)
@@ -343,7 +343,7 @@ class ChatHistoryScreenViewModelTest {
     fun `search when there are no chats has no effect`() = runTest {
         // Arrange
         val savedStateHandle = SavedStateHandle()
-        val emptyRepository = ControlledConversationRepository(emptyList())
+        val emptyRepository = ControlledChatRepository(emptyList())
         val viewModel = createViewModel(savedStateHandle, emptyRepository)
 
         // Act
@@ -389,7 +389,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `deleting the only chat transitions to empty`() = runTest {
         // Arrange
-        val viewModel = createViewModel(conversationRepo = ControlledConversationRepository(listOf(COROUTINES)))
+        val viewModel = createViewModel(chatRepo = ControlledChatRepository(listOf(COROUTINES)))
 
         // Act
         viewModel.onDeleteChat(COROUTINES)
@@ -540,7 +540,7 @@ class ChatHistoryScreenViewModelTest {
     fun `deleting a chat when not in loaded state has no effect`() = runTest {
         // Arrange
         val viewModel = createViewModel(
-            conversationRepo = ControlledConversationRepository(SAMPLE_CHATS, outcome = Outcome.NEVER_EMITS)
+            chatRepo = ControlledChatRepository(SAMPLE_CHATS, outcome = Outcome.NEVER_EMITS)
         )
 
         // Act
@@ -644,21 +644,21 @@ class ChatHistoryScreenViewModelTest {
 }
 
 /**
- * The possible outcomes of observing the chats, in [ControlledConversationRepository].
+ * The possible outcomes of observing the chats, in [ControlledChatRepository].
  */
 private enum class Outcome { EMITS, FAILS, NEVER_EMITS }
 
 /**
- * A [ConversationRepository] implementation whose observation of the chats can be made to fail or
+ * A [ChatRepository] implementation whose observation of the chats can be made to fail or
  * to never emit, and whose deletions only complete when told so by tests, in the order they were
  * requested. The chats are listed in the order they are kept: tests give them most recent first.
  * @param outcome The outcome of subsequent observations of [chats]. It can be changed afterward
  * (e.g. to simulate a recovery).
  */
-private class ControlledConversationRepository(
+private class ControlledChatRepository(
     initialChats: List<ChatSummary>,
     var outcome: Outcome = Outcome.EMITS,
-) : ConversationRepository {
+) : ChatRepository {
 
     private val saved = MutableStateFlow(initialChats)
 

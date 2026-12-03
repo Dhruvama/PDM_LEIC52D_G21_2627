@@ -40,7 +40,7 @@ class RoomMessageRepositoryTest {
     }
 
     private suspend fun createChat(): Long =
-        database.conversationDao().insert(Conversation(title = "chat", createdAt = 0))
+        database.chatDao().insert(Chat(title = "chat", createdAt = 0))
 
     private suspend fun textsOf(chatId: Long) = sut.messages(chatId).first().map { it.text }
 
@@ -229,7 +229,7 @@ class RoomMessageRepositoryTest {
         // Arrange
         val chatId = createChat()
         database.openHelper.writableDatabase.execSQL(
-            "INSERT INTO messages (conversation_id, author, text, sent_at) " +
+            "INSERT INTO messages (chat_id, author, text, sent_at) " +
                 "VALUES ($chatId, 'NOBODY', 'q1', 0)"
         )
 

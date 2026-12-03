@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.Flow
 abstract class MessageDao {
 
     /** The messages of the given chat, oldest first. Empty if the chat does not exist. */
-    @Query("SELECT * FROM messages WHERE conversation_id = :conversationId ORDER BY id")
-    abstract fun observeByConversation(conversationId: Long): Flow<List<Message>>
+    @Query("SELECT * FROM messages WHERE chat_id = :chatId ORDER BY id")
+    abstract fun observeByChat(chatId: Long): Flow<List<Message>>
 
     /**
      * Inserts the given message. Fails if its chat does not exist.
@@ -32,11 +32,11 @@ abstract class MessageDao {
     @Query(
         """
         UPDATE messages SET text = :newText, sent_at = :sentAt
-        WHERE id = :messageId AND conversation_id = :conversationId AND author = :author
+        WHERE id = :messageId AND chat_id = :chatId AND author = :author
         """
     )
     protected abstract suspend fun updateText(
-        conversationId: Long,
+        chatId: Long,
         messageId: Long,
         author: Author,
         newText: String,
@@ -47,8 +47,8 @@ abstract class MessageDao {
      * Deletes the messages of the given chat that come after the given message.
      * @return The number of deleted messages.
      */
-    @Query("DELETE FROM messages WHERE conversation_id = :conversationId AND id > :messageId")
-    protected abstract suspend fun deleteAfter(conversationId: Long, messageId: Long): Int
+    @Query("DELETE FROM messages WHERE chat_id = :chatId AND id > :messageId")
+    protected abstract suspend fun deleteAfter(chatId: Long, messageId: Long): Int
 
     /**
      * Changes the text of the given user message and deletes every message after it, atomically.
@@ -58,13 +58,13 @@ abstract class MessageDao {
      */
     @Transaction
     open suspend fun rewrite(
-        conversationId: Long,
+        chatId: Long,
         messageId: Long,
         newText: String,
         sentAt: Long,
     ): Boolean {
-        if (updateText(conversationId, messageId, Author.USER, newText, sentAt) == 0) return false
-        deleteAfter(conversationId, messageId)
+        if (updateText(chatId, messageId, Author.USER, newText, sentAt) == 0) return false
+        deleteAfter(chatId, messageId)
         return true
     }
 
@@ -76,10 +76,10 @@ abstract class MessageDao {
     @Query(
         """
         DELETE FROM messages
-        WHERE conversation_id = :conversationId AND id >= :messageId
+        WHERE chat_id = :chatId AND id >= :messageId
           AND EXISTS (SELECT 1 FROM messages
-                      WHERE id = :messageId AND conversation_id = :conversationId)
+                      WHERE id = :messageId AND chat_id = :chatId)
         """
     )
-    abstract suspend fun deleteFrom(conversationId: Long, messageId: Long): Int
+    abstract suspend fun deleteFrom(chatId: Long, messageId: Long): Int
 }
