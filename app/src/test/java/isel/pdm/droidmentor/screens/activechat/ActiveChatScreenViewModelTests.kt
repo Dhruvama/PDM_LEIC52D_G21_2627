@@ -65,9 +65,9 @@ class ActiveChatScreenViewModelTests {
     /** Creates the ViewModel and collects its state until the test ends, like the screen does. */
     private fun TestScope.viewModel(
         llm: LlmProviderService = FakeLlmProviderService(),
-        conversations: ConversationRepository = FakeConversationRepository(emptyList()),
+        conversationRepository: ConversationRepository = FakeConversationRepository(emptyList()),
     ): ActiveChatScreenViewModel {
-        val vm = ActiveChatScreenViewModel(conversations, FakeMessageRepository(), llm)
+        val vm = ActiveChatScreenViewModel(conversationRepository, FakeMessageRepository(), llm)
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -107,7 +107,7 @@ class ActiveChatScreenViewModelTests {
     }
 
     @Test
-    fun `each request carries the whole conversation, ending with the user message`() = runTest(dispatcher) {
+    fun `each request carries the whole chat, ending with the user message`() = runTest(dispatcher) {
         val llm = RecordingLlmService()
         val vm = viewModel(llm)
 
@@ -200,12 +200,12 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `a storage failure puts the message back in the composer`() = runTest(dispatcher) {
-        val failingConversations = object : ConversationRepository {
+        val failingConversationRepository = object : ConversationRepository {
             override val chats = emptyFlow<List<ChatSummary>>()
             override suspend fun create(firstMessage: String): Long = throw RecoverablePersistenceException()
             override suspend fun delete(id: Long) {}
         }
-        val vm = viewModel(conversations = failingConversations)
+        val vm = viewModel(conversationRepository = failingConversationRepository)
 
         vm.type("Hello")
         advanceUntilIdle()
@@ -288,7 +288,7 @@ class ActiveChatScreenViewModelTests {
             conversationRepository = FakeConversationRepository(listOf(savedChat)),
             messageRepository = messages,
             llmService = llm,
-            initialConversationId = savedChat.id,
+            initialChatId = savedChat.id,
         )
         backgroundScope.launch { vm.state.collect {} }
         return vm

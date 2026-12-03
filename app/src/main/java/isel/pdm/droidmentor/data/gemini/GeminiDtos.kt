@@ -21,9 +21,9 @@ import kotlinx.serialization.Serializable
 
 /**
  * The body of a generateContent request. Requests are stateless: [contents] carries the whole
- * conversation, oldest first.
+ * chat, oldest first.
  *
- * @property contents The conversation: alternating user and model turns, ending with the user's.
+ * @property contents The chat: alternating user and model turns, ending with the user's.
  * @property systemInstruction How the model must behave (the mentor's persona); not a turn.
  */
 @Serializable
@@ -33,7 +33,7 @@ internal data class GeminiRequest(
 )
 
 /**
- * One turn of the conversation, or the system instruction.
+ * One turn of the chat, or the system instruction.
  *
  * @property role [ROLE_USER] or [ROLE_MODEL]. Absent in the system instruction.
  * @property parts The pieces of the turn. The app only sends and reads text parts.
@@ -77,7 +77,7 @@ internal const val ROLE_USER = "user"
 internal const val ROLE_MODEL = "model"
 
 /**
- * Converts this message into a turn of the conversation. Only the text is sent: images are
+ * Converts this message into a turn of the chat. Only the text is sent: images are
  * added to the request in a later phase (inline_data).
  */
 internal fun ChatMessage.toGeminiContent(): GeminiContent =

@@ -55,7 +55,7 @@ private val logTag = buildLogTag("ActiveChatScreen")
 /**
  * Root of the Active Chat screen: connects [viewModel] to the stateless screen content.
  *
- * @param viewModel Holds the conversation and handles the user's actions.
+ * @param viewModel Holds the chat and handles the user's actions.
  * @param assembleLogo `true` when coming from the Title screen, so the welcome's logo
  * gathers from its cloud.
  * @param onBack Called when the user taps the back button.

@@ -4,7 +4,7 @@ import android.net.Uri
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.FailureReason
 
-/** What the conversation is doing. Mutually exclusive, like PuzzleScreenState in the course example. */
+/** What the chat is doing. Mutually exclusive, like PuzzleScreenState in the course example. */
 sealed class ChatStatus {
     /** Nothing pending: the user can send a message. */
     data object Idle : ChatStatus()
@@ -34,7 +34,7 @@ sealed class ChatStatus {
 /**
  * Everything the Active Chat screen displays, held by [ActiveChatScreenViewModel].
  *
- * [status] says what the conversation is doing, and only one of those can happen at a time
+ * [status] says what the chat is doing, and only one of those can happen at a time
  * (idle, waiting for a reply, or failed). [isOffline] is kept apart because it is independent
  * of the status: the network can drop in any of them.
  *
@@ -43,7 +43,7 @@ sealed class ChatStatus {
  * @property messages Messages of the chat, in the order they are displayed.
  * @property inputText Text currently typed in the composer.
  * @property attachedImage Image attached in the composer and not yet sent, or `null` if there is none.
- * @property status What the conversation is doing: idle, waiting for the mentor's reply, or failed.
+ * @property status What the chat is doing: idle, waiting for the mentor's reply, or failed.
  * @property isOffline `true` when there is no network connection. Independent of [status]:
  * the network can drop in any status.
  * @property editingMessageId Id of the user message being edited. Messages after it will be
@@ -64,7 +64,7 @@ data class ActiveChatScreenState(
         get() = editingMessageId != null
 
     /**
-     * Whether the user can send right now: the conversation is idle, the device is online,
+     * Whether the user can send right now: the chat is idle, the device is online,
      * and there is some text or an attached image to send.
      * The same rule applies when sending an edited message.
      */
