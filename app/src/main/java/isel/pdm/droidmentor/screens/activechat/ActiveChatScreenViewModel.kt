@@ -46,7 +46,7 @@ private const val TITLE_MAX_LENGTH = 30
 /**
  * ViewModel of the Active Chat screen.
  *
- * Opens the saved chat with the given [initialConversationId], or starts as a new chat when it is
+ * Opens the saved chat with the given [initialChatId], or starts as a new chat when it is
  * `null`: a new chat is only created in [conversationRepository] when the first message is sent.
  * From then on, the messages shown are the ones saved in [messageRepository].
  *
@@ -58,7 +58,7 @@ private const val TITLE_MAX_LENGTH = 30
  * The messages are only observed while the [state] is being collected, and for [STOP_TIMEOUT]
  * afterward, so that observation is not restarted on configuration changes.
  *
- * Every reply is asked to [llmService] with the whole saved conversation, since the service
+ * Every reply is asked to [llmService] with the whole saved chat, since the service
  * is stateless. Replies and other operations run in `viewModelScope`, so they complete even if
  * the screen stops collecting the state for a while (e.g. in the background).
  */
@@ -67,7 +67,7 @@ class ActiveChatScreenViewModel(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
     private val llmService: LlmProviderService,
-    initialConversationId: Long? = null,
+    initialChatId: Long? = null,
 ) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
@@ -99,10 +99,10 @@ class ActiveChatScreenViewModel(
      * Which chat is observed. Retrying after reading failed produces a new observation of the
      * same chat, distinguished by its [attempt], so that it replaces the failed one.
      *
-     * @property conversationId `Id` of the current chat, or `null` while it is a new chat with
+     * @property chatId `Id` of the current chat, or `null` while it is a new chat with
      * nothing sent yet.
      */
-    private data class Observation(val conversationId: Long? = null, val attempt: Int = 0)
+    private data class Observation(val chatId: Long? = null, val attempt: Int = 0)
 
     /** The outcome of reading the messages of the current chat. */
     private sealed interface ObservedMessages {
@@ -111,13 +111,13 @@ class ActiveChatScreenViewModel(
     }
 
     private val _local = MutableStateFlow(LocalState())
-    private val _observation = MutableStateFlow(Observation(initialConversationId))
+    private val _observation = MutableStateFlow(Observation(initialChatId))
     /** `Id` of the current chat, or `null` while it is a new chat with nothing sent yet. */
-    private val currentConversationId: Long?
-        get() = _observation.value.conversationId
+    private val currentChatId: Long?
+        get() = _observation.value.chatId
 
     init {
-        if (initialConversationId != null) loadTitle(initialConversationId)
+        if (initialChatId != null) loadTitle(initialChatId)
     }
 
 
@@ -127,13 +127,13 @@ class ActiveChatScreenViewModel(
      * previous observation is canceled and replaced. Observed only while [state] is.
      */
     private val observedMessages: StateFlow<ObservedMessages> = _observation
-        .flatMapLatest { (conversationId, attempt) ->
-            if (conversationId == null) flowOf(noMessages)
-            else messageRepository.messages(conversationId)
+        .flatMapLatest { (chatId, attempt) ->
+            if (chatId == null) flowOf(noMessages)
+            else messageRepository.messages(chatId)
                 .map<List<ChatMessage>, ObservedMessages> { ObservedMessages.Loaded(it) }
                 .catch { e ->
                     if (e !is PersistenceException) throw e
-                    Log.w(logTag, "messages of chat $conversationId cannot be read", e)
+                    Log.w(logTag, "messages of chat $chatId cannot be read", e)
                     emit(ObservedMessages.Failed)
                 }
         }
@@ -208,14 +208,14 @@ class ActiveChatScreenViewModel(
         val image = current.attachedImage
         configLocalStateForSend(text)
         viewModelScope.launch {
-            val conversationId = try {
+            val chatId = try {
                 saveUserMessage(text, image)
             } catch (e: PersistenceException) {
                 Log.w(logTag, "send failed: message not saved", e)
                 recoverUserInputMessage(text, image)
                 return@launch
             }
-            requestReply(conversationId)
+            requestReply(chatId)
         }
     }
 
@@ -265,13 +265,13 @@ class ActiveChatScreenViewModel(
 
     /**
      * Asks again for the mentor reply with the given [messageId]: it and every message after it
-     * are deleted, and the conversation before it is sent again.
+     * are deleted, and the chat before it is sent again.
      * Ignored while waiting for a reply, or if the message is not a mentor message of this chat.
      * Relies on [state] being collected, which is the case when invoked from the UI.
      */
     fun regenerateMessage(messageId: Long) {
-        val conversationId = currentConversationId
-        if (conversationId == null) {
+        val chatId = currentChatId
+        if (chatId == null) {
             Log.d(logTag, "regenerateMessage ignored: new chat, nothing saved yet")
             return
         }
@@ -288,13 +288,13 @@ class ActiveChatScreenViewModel(
         _local.update { it.copy(status = ChatStatus.Waiting) }
         viewModelScope.launch {
             try {
-                messageRepository.deleteFrom(conversationId, messageId)
+                messageRepository.deleteFrom(chatId, messageId)
             } catch (e: PersistenceException) {
                 Log.w(logTag, "regenerateMessage failed: reply not deleted", e)
                 updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.Regenerate(messageId))
                 return@launch
             }
-            requestReply(conversationId)
+            requestReply(chatId)
         }
     }
 
@@ -321,8 +321,8 @@ class ActiveChatScreenViewModel(
                 send()
             }
             ChatStatus.RetryAction.RequestReply -> {
-                val conversationId = currentConversationId ?: return
-                viewModelScope.launch { requestReply(conversationId) }
+                val chatId = currentChatId ?: return
+                viewModelScope.launch { requestReply(chatId) }
 
             }
             is ChatStatus.RetryAction.Regenerate -> {
@@ -354,11 +354,11 @@ class ActiveChatScreenViewModel(
      */
     private fun rewriteFrom(messageId: Long, newText: String) {
         // Editing is only possible in a saved chat, so there is always an id here
-        val conversationId = currentConversationId ?: return
+        val chatId = currentChatId ?: return
         _local.update { it.copy(status = ChatStatus.Waiting) }
         viewModelScope.launch {
             val rewritten = try {
-                messageRepository.rewrite(conversationId, messageId, newText)
+                messageRepository.rewrite(chatId, messageId, newText)
             } catch (e: PersistenceException) {
                 // Stays in edit mode with the text, so the user can send it again
                 Log.w(logTag, "rewrite failed", e)
@@ -367,9 +367,9 @@ class ActiveChatScreenViewModel(
             }
             finishEditing()
             if (rewritten) {
-                requestReply(conversationId)
+                requestReply(chatId)
             } else {
-                Log.w(logTag, "rewrite ignored: $messageId is not a user message of chat $conversationId")
+                Log.w(logTag, "rewrite ignored: $messageId is not a user message of chat $chatId")
                 _local.update { it.copy(status = ChatStatus.Idle) }
             }
         }
@@ -385,7 +385,7 @@ class ActiveChatScreenViewModel(
      * saved chat keeps its own, even if it has not been loaded yet.
      */
     private fun configLocalStateForSend(text: String) {
-        val isNewChat = currentConversationId == null
+        val isNewChat = currentChatId == null
         _local.update {
             it.copy(
                 inputText = "",
@@ -402,9 +402,9 @@ class ActiveChatScreenViewModel(
      * @throws PersistenceException If the chat or the message cannot be saved.
      */
     private suspend fun saveUserMessage(text: String, image: Uri?): Long {
-        val conversationId = currentConversationId ?: conversationRepository.create(text).also { openChat(it) }
-        messageRepository.add(conversationId, Author.USER, text, image?.toJavaUri())
-        return conversationId
+        val chatId = currentChatId ?: conversationRepository.create(text).also { openChat(it) }
+        messageRepository.add(chatId, Author.USER, text, image?.toJavaUri())
+        return chatId
     }
 
     /** Puts the unsaved message back in the composer, so the user doesn't lose it, and shows the error. */
@@ -421,26 +421,26 @@ class ActiveChatScreenViewModel(
         }
     }
 
-    /** Makes the chat with the given [conversationId] the current one, which starts observing its messages. */
-    private fun openChat(conversationId: Long) {
-        _observation.value = Observation(conversationId)
+    /** Makes the chat with the given [chatId] the current one, which starts observing its messages. */
+    private fun openChat(chatId: Long) {
+        _observation.value = Observation(chatId)
     }
 
     /**
-     * Shows the saved title of the chat with the given [conversationId], read once from
+     * Shows the saved title of the chat with the given [chatId], read once from
      * [ConversationRepository.chats]. If it cannot be read, or the chat does not exist, the
      * screen just shows no title: the messages are still observed (and their errors shown).
      */
-    private fun loadTitle(conversationId: Long) {
+    private fun loadTitle(chatId: Long) {
         viewModelScope.launch {
             val title = try {
-                conversationRepository.chats.first().find { it.id == conversationId }?.title
+                conversationRepository.chats.first().find { it.id == chatId }?.title
             } catch (e: PersistenceException) {
-                Log.w(logTag, "title of chat $conversationId cannot be read", e)
+                Log.w(logTag, "title of chat $chatId cannot be read", e)
                 return@launch
             }
             if (title == null) {
-                Log.d(logTag, "chat $conversationId has no saved title")
+                Log.d(logTag, "chat $chatId has no saved title")
                 return@launch
             }
             _local.update { it.copy(chatTitle = title) }
@@ -454,14 +454,14 @@ class ActiveChatScreenViewModel(
     //------------------------------------------------–-------------------------------------------//
 
     /**
-     * Asks for the mentor's reply to the saved conversation with the given [conversationId], and saves it.
+     * Asks for the mentor's reply to the saved chat with the given [chatId], and saves it.
      * Shows [ChatStatus.Waiting] meanwhile, then [ChatStatus.Idle], or [ChatStatus.Failed] if
      * it fails.
      */
-    private suspend fun requestReply(conversationId: Long) {
+    private suspend fun requestReply(chatId: Long) {
         _local.update { it.copy(status = ChatStatus.Waiting) }
         try {
-            fetchAndSaveReply(conversationId)
+            fetchAndSaveReply(chatId)
             _local.update { it.copy(status = ChatStatus.Idle) }
         } catch (e: RemoteServiceException) {
             Log.w(logTag, "reply failed", e)
@@ -473,16 +473,16 @@ class ActiveChatScreenViewModel(
     }
 
     /**
-     * Sends the whole saved conversation with the given [conversationId] to the mentor and saves its reply.
-     * Reads the conversation once (a snapshot, not a subscription), since the service is stateless.
+     * Sends the whole saved chat with the given [chatId] to the mentor and saves its reply.
+     * Reads the chat once (a snapshot, not a subscription), since the service is stateless.
      *
      * @throws RemoteServiceException If the mentor cannot give a reply.
-     * @throws PersistenceException If the conversation cannot be read or the reply cannot be saved.
+     * @throws PersistenceException If the chat cannot be read or the reply cannot be saved.
      */
-    private suspend fun fetchAndSaveReply(conversationId: Long) {
-        val history = messageRepository.messages(conversationId).first()
+    private suspend fun fetchAndSaveReply(chatId: Long) {
+        val history = messageRepository.messages(chatId).first()
         val reply = llmService.generateReply(history)
-        messageRepository.add(conversationId, Author.MENTOR, reply)
+        messageRepository.add(chatId, Author.MENTOR, reply)
     }
 
     /** Shows the error banner: the last operation failed for [reason], and retrying does [retry]. */
@@ -517,15 +517,15 @@ class ActiveChatScreenViewModel(
 
         /**
          * Factory that gives the ViewModel the app's repositories and the mentor service.
-         * @param conversationId The saved chat to open, or `null` for a new chat.
+         * @param chatId The saved chat to open, or `null` for a new chat.
          */
-        fun factory(dependencies: DependenciesContainer, conversationId: Long? = null) = viewModelFactory {
+        fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
             initializer {
                 ActiveChatScreenViewModel(
                     conversationRepository = dependencies.conversationRepository,
                     messageRepository = dependencies.messageRepository,
                     llmService = dependencies.llmProviderService,
-                    initialConversationId = conversationId,
+                    initialChatId = chatId,
                 )
             }
         }

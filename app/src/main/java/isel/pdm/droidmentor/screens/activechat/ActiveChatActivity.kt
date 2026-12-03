@@ -24,17 +24,17 @@ import isel.pdm.droidmentor.screens.titlescreen.TitleActivity
 class ActiveChatActivity : ComponentActivity() {
 
     private val viewModel: ActiveChatScreenViewModel by viewModels {
-        ActiveChatScreenViewModel.factory(application as DependenciesContainer, conversationId)
+        ActiveChatScreenViewModel.factory(application as DependenciesContainer, chatId)
     }
 
     /** The saved chat to open, from the intent, or `null` for a new chat. */
-    private val conversationId: Long?
-        get() = if (intent.hasExtra(EXTRA_CONVERSATION_ID)) intent.getLongExtra(EXTRA_CONVERSATION_ID, 0L) else null
+    private val chatId: Long?
+        get() = if (intent.hasExtra(EXTRA_CHAT_ID)) intent.getLongExtra(EXTRA_CHAT_ID, 0L) else null
     private val logTag = buildLogTag(this::class.java.simpleName)
 
     companion object {
         private const val EXTRA_ASSEMBLE_LOGO = "assembleLogo"
-        private const val EXTRA_CONVERSATION_ID = "conversationId"
+        private const val EXTRA_CHAT_ID = "chatId"
 
         /**
          * Navigates to [ActiveChatActivity], fading it in over [origin].
@@ -42,10 +42,10 @@ class ActiveChatActivity : ComponentActivity() {
          * @param assembleLogo if true, the particle logo assembles from a cloud (Title screen transition).
          * @param conversationId the saved chat to open, or `null` (the default) for a new chat.
          */
-        fun navigateFrom(origin: ComponentActivity, assembleLogo: Boolean = false, conversationId: Long? = null) {
+        fun navigateFrom(origin: ComponentActivity, assembleLogo: Boolean = false, chatId: Long? = null) {
             val msg = Intent(origin, ActiveChatActivity::class.java)
             msg.putExtra(EXTRA_ASSEMBLE_LOGO, assembleLogo)
-            if (conversationId != null) msg.putExtra(EXTRA_CONVERSATION_ID, conversationId)
+            if (chatId != null) msg.putExtra(EXTRA_CHAT_ID, chatId)
             // The chat fades in over the origin, which stays fully visible underneath.
             val fade = ActivityOptions.makeCustomAnimation(origin, android.R.anim.fade_in, R.anim.hold)
             origin.startActivity(msg, fade.toBundle())

@@ -10,7 +10,7 @@ import kotlinx.serialization.SerializationException
 /**
  * An [LlmProviderService] that asks Gemini (generateContent endpoint) for the mentor's replies.
  *
- * Every request is stateless: it carries the whole conversation, plus the system instruction
+ * Every request is stateless: it carries the whole chat, plus the system instruction
  * with the mentor's persona. The API key and the model are read from [settings] on every
  * request, so changes made in the settings are used at once.
  *

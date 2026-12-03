@@ -308,11 +308,11 @@ private fun ComponentWelcomeSuggestionChip(text: String, onClick: () -> Unit) {
 
 @Preview(widthDp = 400, heightDp = 640)
 @Composable
-private fun MessageListComponentConversationPreview() {
+private fun MessageListComponentChatPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
             MessageListComponent(
-                messages = previewConversation,
+                messages = previewChat,
                 isWaitingForReply = false,
                 onEditMessage = { },
                 onCopyMessage = { },
@@ -325,11 +325,11 @@ private fun MessageListComponentConversationPreview() {
 
 @Preview(widthDp = 400, heightDp = 640)
 @Composable
-private fun MessageListComponentConversationLightPreview() {
+private fun MessageListComponentChatLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
             MessageListComponent(
-                messages = previewConversation,
+                messages = previewChat,
                 isWaitingForReply = false,
                 onEditMessage = { },
                 onCopyMessage = { },
@@ -346,7 +346,7 @@ private fun MessageListComponentWaitingPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
             MessageListComponent(
-                messages = previewConversation,
+                messages = previewChat,
                 isWaitingForReply = true,
                 onEditMessage = { },
                 onCopyMessage = { },
@@ -363,7 +363,7 @@ private fun MessageListComponentEditingPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
             MessageListComponent(
-                messages = previewConversation,
+                messages = previewChat,
                 isWaitingForReply = false,
                 onEditMessage = { },
                 onCopyMessage = { },
@@ -415,7 +415,7 @@ private fun ComponentMessagesPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
             ComponentMessages(
-                messages = previewConversation,
+                messages = previewChat,
                 isWaitingForReply = true,
                 onEditMessage = { },
                 onCopyMessage = { },
@@ -465,7 +465,7 @@ private fun ComponentWelcomeSuggestionChipPreview() {
     }
 }
 
-private val previewConversation = listOf(
+private val previewChat = listOf(
     ChatMessage(
         id = 1L,
         author = Author.USER,
