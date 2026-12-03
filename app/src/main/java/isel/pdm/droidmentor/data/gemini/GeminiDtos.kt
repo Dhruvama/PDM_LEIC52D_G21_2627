@@ -96,6 +96,11 @@ internal fun geminiRequestOf(history: List<ChatMessage>, systemInstruction: Stri
         systemInstruction = GeminiContent(parts = listOf(GeminiPart(systemInstruction))),
     )
 
+/** Why there is no [replyText]: the block and finish reasons Gemini gave, for the logs. */
+internal fun GeminiResponse.noReplyReason(): String =
+    "Gemini gave no reply (blockReason=${promptFeedback?.blockReason}, " +
+            "finishReason=${candidates.firstOrNull()?.finishReason})"
+
 /**
  * The text of the reply: the text parts of the first candidate, joined.
  * `null` if there is none (e.g. the request or the reply was blocked).

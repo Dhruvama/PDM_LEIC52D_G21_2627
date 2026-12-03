@@ -1,6 +1,7 @@
 package isel.pdm.droidmentor.data.gemini
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -60,15 +61,29 @@ fun createGeminiHttpClient(
 ): HttpClient = HttpClient(engine) {
     // Responses are not turned into exceptions: their status is translated by GeminiApi
     expectSuccess = false
+    installRetries(retryDelay)
+    installTimeouts()
+}
 
+/**
+ * Retries requests that fail with a transient error (5xx responses and network errors) up to
+ * [GEMINI_MAX_RETRIES] times, with an exponential delay between attempts.
+ *
+ * 429 is not retried: Gemini's limits are per minute or per day, so a retry a few seconds later
+ * would fail again. Timeouts are not retried either: a reply that took a whole minute would most
+ * likely take as long again, and the user would wait minutes for an error.
+ */
+private fun HttpClientConfig<*>.installRetries(retryDelay: suspend (millis: Long) -> Unit) {
     install(HttpRequestRetry) {
         retryIf(maxRetries = GEMINI_MAX_RETRIES) { _, response -> response.status.value in 500..599 }
         retryOnExceptionIf(maxRetries = GEMINI_MAX_RETRIES) { _, cause -> cause.isRetryableNetworkError() }
         exponentialDelay(baseDelayMs = 500, maxDelayMs = 4_000, randomizationMs = 250)
         delay(retryDelay)
     }
+}
 
-    // Installed after HttpRequestRetry, so that each attempt has its own timeout
+/** Limits how long connecting and each attempt of a request may take. */
+private fun HttpClientConfig<*>.installTimeouts() {
     install(HttpTimeout) {
         connectTimeoutMillis = GEMINI_CONNECT_TIMEOUT_MILLIS
         requestTimeoutMillis = GEMINI_REQUEST_TIMEOUT_MILLIS

@@ -37,17 +37,21 @@ class GeminiLlmProviderService(
 
         val current = settings()
         val request = geminiRequestOf(history, systemInstruction(current))
+        val response = generateContent(request, current)
+        return response.replyText() ?: throw UnexpectedServiceException(response.noReplyReason())
+    }
+
+    /**
+     * Calls Gemini's generateContent endpoint for the model chosen in [current], with its API key.
+     * @throws RemoteServiceException If the request fails or the response is not the expected one.
+     */
+    private suspend fun generateContent(request: GeminiRequest, current: MentorSettings): GeminiResponse {
         val json = api.post(
             path = "models/${current.model.id}:generateContent",
             apiKey = current.apiKey,
             body = geminiJson.encodeToString(request),
         )
-
-        val response = decode(json)
-        return response.replyText() ?: throw UnexpectedServiceException(
-            "Gemini gave no reply (blockReason=${response.promptFeedback?.blockReason}, " +
-                "finishReason=${response.candidates.firstOrNull()?.finishReason})"
-        )
+        return decode(json)
     }
 
     /**

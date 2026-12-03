@@ -2,14 +2,17 @@ package isel.pdm.droidmentor.data.gemini
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -48,8 +51,7 @@ class GeminiApi(private val client: HttpClient) {
      */
     suspend fun post(path: String, apiKey: String, body: String): String =
         execute(apiKey) {
-            client.post("$GEMINI_BASE_URL/$path") {
-                header(GEMINI_API_KEY_HEADER, apiKey)
+            send(HttpMethod.Post, path, apiKey) {
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
@@ -63,24 +65,37 @@ class GeminiApi(private val client: HttpClient) {
      * @throws RemoteServiceException If the request fails.
      */
     suspend fun get(path: String, apiKey: String): String =
-        execute(apiKey) {
-            client.get("$GEMINI_BASE_URL/$path") {
-                header(GEMINI_API_KEY_HEADER, apiKey)
-            }
+        execute(apiKey) { send(HttpMethod.Get, path, apiKey) }
+
+    /**
+     * Sends a request with the given [method] to [path], with the API key in its header (never in
+     * the URL, so it doesn't end up in logs). [configure] adds what is specific to the request.
+     */
+    private suspend fun send(
+        method: HttpMethod,
+        path: String,
+        apiKey: String,
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse =
+        client.request("$GEMINI_BASE_URL/$path") {
+            this.method = method
+            header(GEMINI_API_KEY_HEADER, apiKey)
+            configure()
         }
 
     /**
-     * Sends the request made by [send] and returns the body of its response, translating every
+     * Runs the request made by [request] and returns the body of its response, translating every
      * failure. A key that cannot be valid is rejected without sending anything.
      */
-    private suspend fun execute(apiKey: String, send: suspend () -> HttpResponse): String {
+    private suspend fun execute(apiKey: String, request: suspend () -> HttpResponse): String {
         if (!ApiKeyRules.isNotEmpty(apiKey)) throw InvalidApiKeyException("The API key cannot be empty")
         try {
-            val response = send()
+            val response = request()
             if (!response.status.isSuccess())
                 throw response.toRemoteServiceException()
             return response.bodyAsText()
         } catch (e: HttpRequestTimeoutException) {
+            // Before IOException: a timeout is also an IOException, but means "too slow", not "offline"
             throw RequestTimeoutException("Gemini took too long to answer", e)
         } catch (e: IOException) {
             throw NoConnectivityException("Gemini could not be reached", e)
