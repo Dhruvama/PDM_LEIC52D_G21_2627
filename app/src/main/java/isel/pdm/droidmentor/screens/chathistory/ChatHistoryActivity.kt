@@ -41,7 +41,10 @@ class ChatHistoryActivity : ComponentActivity() {
                     onBack = { finish() },
                     onOpenChat = {
                         Log.v(logTag, "Chat ${it.id} clicked")
-                        // TODO: open the saved chat
+                        ActiveChatActivity.navigateFrom(
+                            origin = this@ChatHistoryActivity,
+                            conversationId = it.id,
+                        )
                     },
                     // TODO resolver ciclos na navegação (Chat → Histórico → Chat → Histórico...)
                     onNewChat = { ActiveChatActivity.navigateFrom(this@ChatHistoryActivity) },
