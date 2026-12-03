@@ -46,8 +46,9 @@ private const val TITLE_MAX_LENGTH = 30
 /**
  * ViewModel of the Active Chat screen.
  *
- * Starts as a new chat: the chat is only created in [conversationRepository] when the first
- * message is sent. From then on, the messages shown are the ones saved in [messageRepository].
+ * Opens the saved chat with the given [initialConversationId], or starts as a new chat when it is
+ * `null`: a new chat is only created in [conversationRepository] when the first message is sent.
+ * From then on, the messages shown are the ones saved in [messageRepository].
  *
  * The [state] is derived from two sources, like the course example's ViewModels:
  * - What belongs only to this screen (composer, status, edit mode, title), changed by the actions.
@@ -66,6 +67,7 @@ class ActiveChatScreenViewModel(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
     private val llmService: LlmProviderService,
+    initialConversationId: Long? = null,
 ) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
@@ -109,10 +111,14 @@ class ActiveChatScreenViewModel(
     }
 
     private val _local = MutableStateFlow(LocalState())
-    private val _observation = MutableStateFlow(Observation())
+    private val _observation = MutableStateFlow(Observation(initialConversationId))
     /** `Id` of the current chat, or `null` while it is a new chat with nothing sent yet. */
     private val currentConversationId: Long?
         get() = _observation.value.conversationId
+
+    init {
+        if (initialConversationId != null) loadTitle(initialConversationId)
+    }
 
 
     private val noMessages = ObservedMessages.Loaded(emptyList())
@@ -374,14 +380,18 @@ class ActiveChatScreenViewModel(
         _local.update { it.copy(editing = null, inputText = "", attachedImage = null) }
     }
 
-    /** Clears the composer and waits for the reply. A new chat takes its title from [text]. */
+    /**
+     * Clears the composer and waits for the reply. A new chat takes its title from [text]; a
+     * saved chat keeps its own, even if it has not been loaded yet.
+     */
     private fun configLocalStateForSend(text: String) {
+        val isNewChat = currentConversationId == null
         _local.update {
             it.copy(
                 inputText = "",
                 attachedImage = null,
                 status = ChatStatus.Waiting,
-                chatTitle = it.chatTitle ?: defineTitleFrom(text),
+                chatTitle = if (isNewChat) it.chatTitle ?: defineTitleFrom(text) else it.chatTitle,
             )
         }
     }
@@ -414,6 +424,27 @@ class ActiveChatScreenViewModel(
     /** Makes the chat with the given [conversationId] the current one, which starts observing its messages. */
     private fun openChat(conversationId: Long) {
         _observation.value = Observation(conversationId)
+    }
+
+    /**
+     * Shows the saved title of the chat with the given [conversationId], read once from
+     * [ConversationRepository.chats]. If it cannot be read, or the chat does not exist, the
+     * screen just shows no title: the messages are still observed (and their errors shown).
+     */
+    private fun loadTitle(conversationId: Long) {
+        viewModelScope.launch {
+            val title = try {
+                conversationRepository.chats.first().find { it.id == conversationId }?.title
+            } catch (e: PersistenceException) {
+                Log.w(logTag, "title of chat $conversationId cannot be read", e)
+                return@launch
+            }
+            if (title == null) {
+                Log.d(logTag, "chat $conversationId has no saved title")
+                return@launch
+            }
+            _local.update { it.copy(chatTitle = title) }
+        }
     }
 
     /** The title of a new chat, from its first message, or `null` if it has no text (image only). */
@@ -484,13 +515,17 @@ class ActiveChatScreenViewModel(
          */
         val STOP_TIMEOUT: Duration = 5.seconds
 
-        /** Factory that gives the ViewModel the app's repositories and the mentor service. */
-        fun factory(dependencies: DependenciesContainer) = viewModelFactory {
+        /**
+         * Factory that gives the ViewModel the app's repositories and the mentor service.
+         * @param conversationId The saved chat to open, or `null` for a new chat.
+         */
+        fun factory(dependencies: DependenciesContainer, conversationId: Long? = null) = viewModelFactory {
             initializer {
                 ActiveChatScreenViewModel(
                     conversationRepository = dependencies.conversationRepository,
                     messageRepository = dependencies.messageRepository,
                     llmService = dependencies.llmProviderService,
+                    initialConversationId = conversationId,
                 )
             }
         }

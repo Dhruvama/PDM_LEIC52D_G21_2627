@@ -19,5 +19,5 @@ data class MentorSettings(
 ) {
     /** `true` when [apiKey] can be used to call Gemini. */
     val hasValidApiKey: Boolean
-        get() = ApiKeyRules.isValid(apiKey)
+        get() = ApiKeyRules.isNotEmpty(apiKey)
 }

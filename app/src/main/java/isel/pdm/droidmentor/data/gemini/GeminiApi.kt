@@ -74,7 +74,7 @@ class GeminiApi(private val client: HttpClient) {
      * failure. A key that cannot be valid is rejected without sending anything.
      */
     private suspend fun execute(apiKey: String, send: suspend () -> HttpResponse): String {
-        if (!ApiKeyRules.isValid(apiKey)) throw InvalidApiKeyException("The API key is not defined")
+        if (!ApiKeyRules.isNotEmpty(apiKey)) throw InvalidApiKeyException("The API key cannot be empty")
         try {
             val response = send()
             if (!response.status.isSuccess())

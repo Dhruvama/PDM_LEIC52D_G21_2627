@@ -271,6 +271,54 @@ class ActiveChatScreenViewModelTests {
             assertEquals("First, edited", vm.current.messages[0].text)
         }
 
+    /** A saved chat with one exchange, to open with an id instead of starting a new chat. */
+    private val savedChat = ChatSummary(
+        id = 7L, title = "Saved chat", lastMessage = "Saved reply",
+        lastUpdatedMillis = 0L, messageCount = 2,
+    )
+
+    /** Creates the ViewModel opening [savedChat], and collects its state like the screen does. */
+    private fun TestScope.viewModelOfSavedChat(llm: LlmProviderService = FakeLlmProviderService()): ActiveChatScreenViewModel {
+        val messages = FakeMessageRepository()
+        backgroundScope.launch {
+            messages.add(savedChat.id, Author.USER, "Saved question")
+            messages.add(savedChat.id, Author.MENTOR, "Saved reply")
+        }
+        val vm = ActiveChatScreenViewModel(
+            conversationRepository = FakeConversationRepository(listOf(savedChat)),
+            messageRepository = messages,
+            llmService = llm,
+            initialConversationId = savedChat.id,
+        )
+        backgroundScope.launch { vm.state.collect {} }
+        return vm
+    }
+
+    @Test
+    fun `opening a saved chat shows its title and messages`() = runTest(dispatcher) {
+        val vm = viewModelOfSavedChat()
+        advanceUntilIdle()
+
+        assertEquals("Saved chat", vm.current.chatTitle)
+        assertEquals(listOf("Saved question", "Saved reply"), vm.current.messages.map { it.text })
+        assertEquals(ChatStatus.Idle, vm.current.status)
+    }
+
+    @Test
+    fun `sending in a saved chat adds to it with the whole history and keeps its title`() =
+        runTest(dispatcher) {
+            val llm = RecordingLlmService()
+            val vm = viewModelOfSavedChat(llm)
+            advanceUntilIdle()
+
+            vm.type("Follow-up")
+            advanceUntilIdle()
+
+            assertEquals("Saved chat", vm.current.chatTitle)
+            assertEquals(listOf("Saved question", "Saved reply", "Follow-up"), llm.histories.single().map { it.text })
+            assertEquals(4, vm.current.messages.size)
+        }
+
     @Test
     fun `regenerating a reply replaces it with a new one`() = runTest(dispatcher) {
         val vm = viewModel()

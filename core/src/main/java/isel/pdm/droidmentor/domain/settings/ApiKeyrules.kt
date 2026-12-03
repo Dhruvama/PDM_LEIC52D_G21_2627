@@ -6,5 +6,5 @@ object ApiKeyRules {
     fun normalize(raw: String): String = raw.trim()
 
     /** Whether [key] can be sent to Gemini. For now it only has to be non-blank. */
-    fun isValid(key: String): Boolean = key.isNotBlank()
+    fun isNotEmpty(key: String): Boolean = key.isNotBlank()
 }

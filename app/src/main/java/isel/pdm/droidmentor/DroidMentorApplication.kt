@@ -69,8 +69,6 @@ class DroidMentorApplication : DependenciesContainer, Application() {
             // TODO: the persona function published by Dhruva
             systemInstruction = { PLACEHOLDER_SYSTEM_INSTRUCTION },
         )
-
-        FakeLlmProviderService()
     }
 
     /** Colors chosen by the user. */
