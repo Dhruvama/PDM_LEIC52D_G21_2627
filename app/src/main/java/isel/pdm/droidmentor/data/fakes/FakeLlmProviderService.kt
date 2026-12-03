@@ -66,7 +66,7 @@ class FakeLlmProviderService(
      * Waits [latency], to simulate the network, then answers with the next canned reply. The
      * content of the history is ignored.
      *
-     * @param history The whole conversation, oldest first. The last message is the user's.
+     * @param history The whole chat, oldest first. The last message is the user's.
      * @return The next canned reply.
      * @throws RemoteServiceException When [nextFailure] is set.
      * @throws IllegalArgumentException If [history] is empty.

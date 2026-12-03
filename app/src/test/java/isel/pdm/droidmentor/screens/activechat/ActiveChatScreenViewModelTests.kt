@@ -305,6 +305,31 @@ class ActiveChatScreenViewModelTests {
     }
 
     @Test
+    fun `opening a saved chat is loading until its messages are read`() = runTest(dispatcher) {
+        val vm = viewModelOfSavedChat()
+
+        assertTrue(vm.current.isLoadingMessages) // The fake takes 300 ms to read
+
+        advanceUntilIdle()
+
+        assertFalse(vm.current.isLoadingMessages)
+        assertEquals(2, vm.current.messages.size)
+    }
+
+    @Test
+    fun `a new chat is never loading, not even when the first message is sent`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val loading = mutableListOf<Boolean>()
+        backgroundScope.launch { vm.state.collect { loading += it.isLoadingMessages } }
+
+        assertFalse(vm.current.isLoadingMessages)
+        vm.type("Hello")
+        advanceUntilIdle()
+
+        assertFalse(loading.any { it })
+    }
+
+    @Test
     fun `sending in a saved chat adds to it with the whole history and keeps its title`() =
         runTest(dispatcher) {
             val llm = RecordingLlmService()

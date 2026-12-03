@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
  */
 class FakeLlmProviderServiceTests {
 
-    /** A conversation with a single user message. */
+    /** A chat with a single user message. */
     private fun historyOf(text: String) = listOf(ChatMessage(1L, Author.USER, text))
 
     @Test

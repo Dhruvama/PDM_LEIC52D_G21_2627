@@ -106,6 +106,11 @@ class ActiveChatScreenViewModel(
 
     /** The outcome of reading the messages of the current chat. */
     private sealed interface ObservedMessages {
+        /**
+         * A saved chat was opened and its messages have not been read yet. Only the initial
+         * value: changing chat or retrying keeps the previous value until the new one arrives.
+         */
+        data object Loading : ObservedMessages
         data class Loaded(val messages: List<ChatMessage>) : ObservedMessages
         data object Failed : ObservedMessages
     }
@@ -140,7 +145,8 @@ class ActiveChatScreenViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(),
-            initialValue = noMessages,
+            // A new chat has nothing to read; a saved one is loading until its messages arrive
+            initialValue = if (initialChatId == null) noMessages else ObservedMessages.Loading,
         )
 
     /** What the screen shows, built from the local state and the observed messages. */
@@ -149,7 +155,7 @@ class ActiveChatScreenViewModel(
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT.inWholeMilliseconds),
-                initialValue = ActiveChatScreenState(),
+                initialValue = ActiveChatScreenState(isLoadingMessages = initialChatId != null),
             )
 
     /**
@@ -506,6 +512,7 @@ class ActiveChatScreenViewModel(
             // TODO: from the ConnectivityObserver (Paulo), combined like the messages
             isOffline = false,
             editingMessageId = local.editing?.messageId,
+            isLoadingMessages = messages is ObservedMessages.Loading,
         )
 
     companion object {

@@ -176,18 +176,24 @@ private fun ActiveChatScreenContent(
                     onDismissClick = actions::onDismissError,
                 )
             }
-            MessageListComponent(
-                messages = state.messages,
-                isWaitingForReply = state.status is ChatStatus.Waiting,
-                onEditMessage = actions::onEditMessage,
-                onCopyMessage = actions::onCopyMessage,
-                onRegenerateMessage = actions::onRegenerateMessage,
-                onSuggestionClick = actions::onInputChange,
-                assembleLogo = assembleLogo,
-                logoColors = logoColors,
-                editingMessageId = state.editingMessageId,
-                modifier = Modifier.weight(1f),
-            )
+            if (state.isLoadingMessages) {
+                // Empty while a saved chat is read, so the new-chat welcome doesn't flash. Takes the
+                // list's space, so the composer stays in place. No spinner: it would only flash too.
+                Box(modifier = Modifier.weight(1f))
+            } else {
+                MessageListComponent(
+                    messages = state.messages,
+                    isWaitingForReply = state.status is ChatStatus.Waiting,
+                    onEditMessage = actions::onEditMessage,
+                    onCopyMessage = actions::onCopyMessage,
+                    onRegenerateMessage = actions::onRegenerateMessage,
+                    onSuggestionClick = actions::onInputChange,
+                    assembleLogo = assembleLogo,
+                    logoColors = logoColors,
+                    editingMessageId = state.editingMessageId,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             ChatInputComponent(
                 text = state.inputText,
                 onTextChange = actions::onInputChange,
@@ -261,6 +267,17 @@ private fun FailureTextPreview() {
 private fun ActiveChatScreenNormalPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(state = previewNormalState, actions = PreviewActions)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 860)
+@Composable
+private fun ActiveChatScreenLoadingMessagesPreview() {
+    DroidMentorTheme(colors = DefaultDarkColors) {
+        ActiveChatScreenContent(
+            state = ActiveChatScreenState(chatTitle = "Saved chat", isLoadingMessages = true),
+            actions = PreviewActions,
+        )
     }
 }
 

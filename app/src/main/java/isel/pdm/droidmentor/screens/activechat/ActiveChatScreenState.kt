@@ -49,6 +49,9 @@ sealed class ChatStatus {
  * @property editingMessageId Id of the user message being edited. Messages after it will be
  * replaced when the edit is sent. `null` = not editing. While editing, [inputText] and
  * [attachedImage] hold the edited message's text and image.
+ * @property isLoadingMessages `true` while the messages of a saved chat are first being read.
+ * The screen then shows neither the messages nor the welcome of a new chat, which would only
+ * flash before the messages arrive.
  */
 data class ActiveChatScreenState(
     val chatTitle: String? = null,
@@ -58,6 +61,7 @@ data class ActiveChatScreenState(
     val status: ChatStatus = ChatStatus.Idle,
     val isOffline: Boolean = false,
     val editingMessageId: Long? = null,
+    val isLoadingMessages: Boolean = false,
 ) {
     /** `true` while the user is editing one of their messages (see [editingMessageId]). */
     val isEditing: Boolean
