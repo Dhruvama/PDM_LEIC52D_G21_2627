@@ -3,7 +3,6 @@ package isel.pdm.droidmentor
 import android.app.Application
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.logging.LoggingFormat
 import isel.pdm.droidmentor.data.connectivity.AndroidConnectivityObserver
 import isel.pdm.droidmentor.data.datastore.CredentialsRepository
 import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
@@ -17,14 +16,13 @@ import isel.pdm.droidmentor.data.gemini.createGeminiHttpClient
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.data.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.data.fakes.FakeMessageRepository
-import isel.pdm.droidmentor.data.gemini.GeminiApiKeyValidator
-import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
+import isel.pdm.droidmentor.data.gemini.ApiKeyValidator
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
-import isel.pdm.droidmentor.screens.settings.AppColorsRepository
-import isel.pdm.droidmentor.screens.settings.settingsDataStore
+import isel.pdm.droidmentor.data.datastore.settingsDataStore
+import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 
 /** Temporary persona, until Dhruva's function builds it from the mentor settings. */
 private const val PLACEHOLDER_SYSTEM_INSTRUCTION =
@@ -94,7 +92,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
 
     override val apiKeyValidator: ApiKeyValidator by lazy {
         // Usa o geminiHttpClient que já estava criado nessa classe (linha 35)
-        GeminiApiKeyValidator(client = geminiHttpClient)
+        ApiKeyValidator(api = geminiApi)
     }
 
     // TODO: Descomentar quando o Room estiver pronto

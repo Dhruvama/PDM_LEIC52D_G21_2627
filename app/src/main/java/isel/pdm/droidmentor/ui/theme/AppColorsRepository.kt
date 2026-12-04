@@ -1,6 +1,5 @@
-package isel.pdm.droidmentor.screens.settings
+package isel.pdm.droidmentor.ui.theme
 
-import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.datastore.core.DataStore
@@ -8,17 +7,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import isel.pdm.droidmentor.ui.theme.AppColors
-import isel.pdm.droidmentor.ui.theme.ColorPair
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-import kotlin.text.get
-
-/** The app's DataStore file. Declared once per process. */
-val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 private val TOP_GLOW = intPreferencesKey("colors_top_glow")
 private val TOP_ACCENT = intPreferencesKey("colors_top_accent")
