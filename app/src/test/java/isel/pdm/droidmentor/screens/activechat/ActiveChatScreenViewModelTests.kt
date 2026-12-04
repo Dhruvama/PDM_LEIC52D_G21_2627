@@ -10,11 +10,15 @@ import isel.pdm.droidmentor.domain.chat.FailureReason
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -62,12 +66,19 @@ class ActiveChatScreenViewModelTests {
         }
     }
 
+    /** A connectivity that the test switches on and off with [online]. Starts online. */
+    private class SwitchableConnectivity(online: Boolean = true) : ConnectivityObserver {
+        val online = MutableStateFlow(online)
+        override val isOnline: Flow<Boolean> = this.online
+    }
+
     /** Creates the ViewModel and collects its state until the test ends, like the screen does. */
     private fun TestScope.viewModel(
         llm: LlmProviderService = FakeLlmProviderService(),
         chatRepository: ChatRepository = FakeChatRepository(emptyList()),
+        connectivity: ConnectivityObserver = SwitchableConnectivity(),
     ): ActiveChatScreenViewModel {
-        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm)
+        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm, connectivity)
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -288,6 +299,7 @@ class ActiveChatScreenViewModelTests {
             chatRepository = FakeChatRepository(listOf(savedChat)),
             messageRepository = messages,
             llmService = llm,
+            connectivityObserver = SwitchableConnectivity(),
             initialChatId = savedChat.id,
         )
         backgroundScope.launch { vm.state.collect {} }
@@ -359,5 +371,112 @@ class ActiveChatScreenViewModelTests {
         assertEquals(Author.MENTOR, newReply.author)
         assertNotEquals(oldReply.id, newReply.id)
         assertNotEquals(oldReply.text, newReply.text) // The fake cycles to its next reply
+    }
+
+    //------------------------------------------ Connectivity ------------------------------------------//
+
+    @Test
+    fun `losing the connection shows the screen offline and blocks sending`() = runTest(dispatcher) {
+        val connectivity = SwitchableConnectivity()
+        val vm = viewModel(connectivity = connectivity)
+        vm.updateInput("Hello")
+        assertFalse(vm.current.isOffline)
+        assertTrue(vm.current.canSend)
+
+        connectivity.online.value = false
+
+        assertTrue(vm.current.isOffline)
+        assertFalse(vm.current.canSend)
+    }
+
+    @Test
+    fun `offline, the reply is not asked and retrying once online asks for it`() = runTest(dispatcher) {
+        val connectivity = SwitchableConnectivity()
+        val llm = RecordingLlmService()
+        val vm = viewModel(llm = llm, connectivity = connectivity)
+        vm.type("Hello")
+        connectivity.online.value = false // After sending, before the reply is asked
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Failed(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertTrue(llm.histories.isEmpty())
+        assertEquals(listOf(Author.USER), vm.current.messages.map { it.author }) // Kept offline
+
+        connectivity.online.value = true
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Idle, vm.current.status)
+        assertEquals(listOf(Author.USER, Author.MENTOR), vm.current.messages.map { it.author })
+    }
+
+    @Test
+    fun `regenerating offline keeps the old reply`() = runTest(dispatcher) {
+        val connectivity = SwitchableConnectivity()
+        val vm = viewModel(connectivity = connectivity)
+        vm.type("Hello")
+        advanceUntilIdle()
+        val reply = vm.current.messages.last()
+
+        connectivity.online.value = false
+        vm.regenerateMessage(reply.id)
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Failed(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.Regenerate(reply.id)), vm.current.status)
+        assertEquals(reply, vm.current.messages.last())
+    }
+
+    //------------------------------------------ Gradual reveal ------------------------------------------//
+
+    @Test
+    fun `a new reply is shown a few characters at a time until it is whole`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val shownReplies = mutableListOf<String>()
+        backgroundScope.launch {
+            vm.state.collect { state ->
+                state.messages.lastOrNull()?.takeIf { it.author == Author.MENTOR }?.let { shownReplies += it.text }
+            }
+        }
+
+        vm.type("Hello")
+        advanceUntilIdle()
+
+        val whole = vm.current.messages.last().text
+        assertEquals(whole, shownReplies.last())
+        assertTrue(shownReplies.first().length < whole.length)
+        assertTrue(shownReplies.all { whole.startsWith(it) })
+        assertEquals(shownReplies.map { it.length }.sorted(), shownReplies.map { it.length })
+    }
+
+    @Test
+    fun `opening a saved chat shows its replies whole, without revealing them`() = runTest(dispatcher) {
+        val vm = viewModelOfSavedChat()
+        val shownReplies = mutableListOf<String>()
+        backgroundScope.launch {
+            vm.state.collect { state ->
+                state.messages.lastOrNull()?.takeIf { it.author == Author.MENTOR }?.let { shownReplies += it.text }
+            }
+        }
+        advanceUntilIdle()
+
+        assertTrue(shownReplies.isNotEmpty())
+        assertTrue(shownReplies.all { it == "Saved reply" })
+    }
+
+    @Test
+    fun `revealedLengths grows step by step up to the whole length`() = runTest(dispatcher) {
+        assertEquals(listOf(2, 4, 5), revealedLengths(5).toList())
+        assertEquals(emptyList(), revealedLengths(0).toList())
+    }
+
+    @Test
+    fun `revealedLengths of a long reply takes at most the maximum duration`() = runTest(dispatcher) {
+        val start = testScheduler.currentTime
+
+        val lengths = revealedLengths(10_000).toList()
+
+        assertEquals(10_000, lengths.last())
+        val elapsed = testScheduler.currentTime - start
+        assertTrue(elapsed <= ActiveChatScreenViewModel.REVEAL_MAX_DURATION.inWholeMilliseconds)
     }
 }

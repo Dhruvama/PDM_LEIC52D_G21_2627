@@ -21,8 +21,12 @@ import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.URI
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import androidx.core.net.toUri
 
@@ -50,23 +56,29 @@ private const val TITLE_MAX_LENGTH = 30
  * `null`: a new chat is only created in [chatRepository] when the first message is sent.
  * From then on, the messages shown are the ones saved in [messageRepository].
  *
- * The [state] is derived from two sources, like the course example's ViewModels:
+ * The [state] is derived from three sources, like the course example's ViewModels:
  * - What belongs only to this screen (composer, status, edit mode, title), changed by the actions.
  * - The saved messages of the current chat, observed in the repository. Changing the chat
  * cancels the observation of the previous one.
+ * - Whether the device is online, observed in [connectivityObserver].
  *
- * The messages are only observed while the [state] is being collected, and for [STOP_TIMEOUT]
- * afterward, so that observation is not restarted on configuration changes.
+ * The messages and the connectivity are only observed while the [state] is being collected, and
+ * for [STOP_TIMEOUT] afterward, so that observation is not restarted on configuration changes.
  *
  * Every reply is asked to [llmService] with the whole saved chat, since the service
- * is stateless. Replies and other operations run in `viewModelScope`, so they complete even if
+ * is stateless. The connectivity is checked right before, and nothing is asked offline.
+ * Replies and other operations run in `viewModelScope`, so they complete even if
  * the screen stops collecting the state for a while (e.g. in the background).
+ *
+ * A new reply arrives whole, but is shown a few characters at a time (see [revealedLengths]).
+ * Only the display is gradual: the reply is saved whole as soon as it arrives.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveChatScreenViewModel(
     private val chatRepository: ChatRepository,
     private val messageRepository: MessageRepository,
     private val llmService: LlmProviderService,
+    private val connectivityObserver: ConnectivityObserver,
     initialChatId: Long? = null,
 ) : ViewModel() {
 
@@ -86,6 +98,12 @@ class ActiveChatScreenViewModel(
         val draftImage: Uri?,
     )
 
+    /**
+     * The reply being shown gradually: only the first [visibleLength] characters of the
+     * message with the given [messageId] are shown.
+     */
+    private data class Revealing(val messageId: Long, val visibleLength: Int)
+
     /** The part of the state that belongs only to this screen, changed by the actions. */
     private data class LocalState(
         val chatTitle: String? = null,
@@ -93,6 +111,7 @@ class ActiveChatScreenViewModel(
         val attachedImage: Uri? = null,
         val status: ChatStatus = ChatStatus.Idle,
         val editing: Editing? = null,
+        val revealing: Revealing? = null,
     )
 
     /**
@@ -115,6 +134,9 @@ class ActiveChatScreenViewModel(
         data object Failed : ObservedMessages
     }
 
+    /** A reply of the mentor, saved as the message with the given [messageId]. */
+    private data class SavedReply(val messageId: Long, val text: String)
+
     private val _local = MutableStateFlow(LocalState())
     private val _observation = MutableStateFlow(Observation(initialChatId))
     /** `Id` of the current chat, or `null` while it is a new chat with nothing sent yet. */
@@ -125,8 +147,8 @@ class ActiveChatScreenViewModel(
         if (initialChatId != null) loadTitle(initialChatId)
     }
 
-
     private val noMessages = ObservedMessages.Loaded(emptyList())
+
     /**
      * The messages of the current chat. Whenever the chat changes (or reading is retried), the
      * previous observation is canceled and replaced. Observed only while [state] is.
@@ -149,9 +171,27 @@ class ActiveChatScreenViewModel(
             initialValue = if (initialChatId == null) noMessages else ObservedMessages.Loading,
         )
 
-    /** What the screen shows, built from the local state and the observed messages. */
+    /**
+     * Whether the device is online, as last observed. Observed only while [state] is. Starts as
+     * online, so the screen doesn't flash the offline banner before the first observation;
+     * every request checks it again anyway (see [isOnlineNow]).
+     */
+    private val isOnline: StateFlow<Boolean> = connectivityObserver.isOnline
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = true,
+        )
+
+    /**
+     * The ongoing reveal of the newest reply, if any (see [startReveal]).
+     * A new reply, or [finishReveal], cancels it.
+     */
+    private var revealJob: Job? = null
+
+    /** What the screen shows, built from the local state, the observed messages and the connectivity. */
     val state: StateFlow<ActiveChatScreenState> =
-        combine(_local, observedMessages, ::toScreenState)
+        combine(_local, observedMessages, isOnline, ::toScreenState)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT.inWholeMilliseconds),
@@ -163,7 +203,7 @@ class ActiveChatScreenViewModel(
      * updated once the combination runs, so that two quick taps (e.g. on send) see each other.
      */
     private val currentState: ActiveChatScreenState
-        get() = toScreenState(_local.value, observedMessages.value)
+        get() = toScreenState(_local.value, observedMessages.value, isOnline.value)
 
     /**
      * Sets the text typed in the composer to [text].
@@ -272,6 +312,8 @@ class ActiveChatScreenViewModel(
     /**
      * Asks again for the mentor reply with the given [messageId]: it and every message after it
      * are deleted, and the chat before it is sent again.
+     * Offline, nothing is deleted and [FailureReason.NO_CONNECTION] is shown, so the reply is
+     * not lost without a new one to replace it.
      * Ignored while waiting for a reply, or if the message is not a mentor message of this chat.
      * Relies on [state] being collected, which is the case when invoked from the UI.
      */
@@ -293,6 +335,11 @@ class ActiveChatScreenViewModel(
         }
         _local.update { it.copy(status = ChatStatus.Waiting) }
         viewModelScope.launch {
+            if (!isOnlineNow()) {
+                Log.d(logTag, "regenerateMessage failed: offline, nothing deleted")
+                updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.Regenerate(messageId))
+                return@launch
+            }
             try {
                 messageRepository.deleteFrom(chatId, messageId)
             } catch (e: PersistenceException) {
@@ -357,12 +404,19 @@ class ActiveChatScreenViewModel(
      * Rewrites the chat from the user message with the given [messageId]: its text becomes
      * [newText], every message after it is deleted, and the mentor is asked to reply again.
      * The message keeps its image (see [MessageRepository.rewrite]).
+     * Offline, nothing is rewritten (the messages after it would be lost without new replies):
+     * it stays in edit mode and [FailureReason.NO_CONNECTION] is shown.
      */
     private fun rewriteFrom(messageId: Long, newText: String) {
         // Editing is only possible in a saved chat, so there is always an id here
         val chatId = currentChatId ?: return
         _local.update { it.copy(status = ChatStatus.Waiting) }
         viewModelScope.launch {
+            if (!isOnlineNow()) {
+                Log.d(logTag, "rewrite failed: offline, nothing rewritten")
+                updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.ResendComposer)
+                return@launch
+            }
             val rewritten = try {
                 messageRepository.rewrite(chatId, messageId, newText)
             } catch (e: PersistenceException) {
@@ -460,14 +514,25 @@ class ActiveChatScreenViewModel(
     //------------------------------------------------–-------------------------------------------//
 
     /**
-     * Asks for the mentor's reply to the saved chat with the given [chatId], and saves it.
-     * Shows [ChatStatus.Waiting] meanwhile, then [ChatStatus.Idle], or [ChatStatus.Failed] if
-     * it fails.
+     * Asks for the mentor's reply to the saved chat with the given [chatId], saves it and starts
+     * showing it gradually. Shows [ChatStatus.Waiting] meanwhile, then [ChatStatus.Idle], or
+     * [ChatStatus.Failed] if it fails.
+     *
+     * The connectivity is checked first: offline, nothing is asked and
+     * [FailureReason.NO_CONNECTION] is shown, with a retry that asks again.
      */
     private suspend fun requestReply(chatId: Long) {
+        // A new reply replaces the one being revealed, which is then shown whole
+        finishReveal()
         _local.update { it.copy(status = ChatStatus.Waiting) }
+        if (!isOnlineNow()) {
+            Log.d(logTag, "reply not asked: offline")
+            updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.RequestReply)
+            return
+        }
         try {
-            fetchAndSaveReply(chatId)
+            val reply = fetchAndSaveReply(chatId)
+            startReveal(reply)
             _local.update { it.copy(status = ChatStatus.Idle) }
         } catch (e: RemoteServiceException) {
             Log.w(logTag, "reply failed", e)
@@ -482,14 +547,53 @@ class ActiveChatScreenViewModel(
      * Sends the whole saved chat with the given [chatId] to the mentor and saves its reply.
      * Reads the chat once (a snapshot, not a subscription), since the service is stateless.
      *
+     * @return The saved reply.
      * @throws RemoteServiceException If the mentor cannot give a reply.
      * @throws PersistenceException If the chat cannot be read or the reply cannot be saved.
      */
-    private suspend fun fetchAndSaveReply(chatId: Long) {
+    private suspend fun fetchAndSaveReply(chatId: Long): SavedReply {
         val history = messageRepository.messages(chatId).first()
         val reply = llmService.generateReply(history)
-        messageRepository.add(chatId, Author.MENTOR, reply)
+        val messageId = messageRepository.add(chatId, Author.MENTOR, reply)
+        return SavedReply(messageId, reply)
     }
+
+    /** Whether the device is online right now, asked to [connectivityObserver] before each request. */
+    private suspend fun isOnlineNow(): Boolean = connectivityObserver.isOnline.first()
+
+    //-------------------------------- Mentor Message Slow Reveal --------------------------------//
+
+    /**
+     * Starts showing the [reply] gradually, as the lengths of [revealedLengths] are emitted.
+     * It starts hidden, so the whole text is never shown before the reveal.
+     */
+    private fun startReveal(reply: SavedReply) {
+        revealJob?.cancel()
+        _local.update { it.copy(revealing = Revealing(reply.messageId, visibleLength = 0)) }
+        revealJob = viewModelScope.launch {
+            revealedLengths(reply.text.length).collect { length ->
+                _local.update { it.copy(revealing = Revealing(reply.messageId, length)) }
+            }
+            _local.update { it.copy(revealing = null) }
+        }
+    }
+
+    /** These messages with only the visible part of the one being [revealing], if any. */
+    private fun List<ChatMessage>.revealedBy(revealing: Revealing?): List<ChatMessage> =
+        if (revealing == null) this
+        else map {
+            if (it.id == revealing.messageId) it.copy(text = it.text.take(revealing.visibleLength))
+            else it
+        }
+
+    /** Stops the reveal in progress, if any, and shows the reply whole. */
+    private fun finishReveal() {
+        revealJob?.cancel()
+        revealJob = null
+        _local.update { it.copy(revealing = null) }
+    }
+
+    //------------------------------------------------–-------------------------------------------//
 
     /** Shows the error banner: the last operation failed for [reason], and retrying does [retry]. */
     private fun updateStateAfterFailure(reason: FailureReason, retry: ChatStatus.RetryAction) {
@@ -497,20 +601,20 @@ class ActiveChatScreenViewModel(
     }
 
     /**
-     * The screen state for this [local] state and these [messages]. A failure to read the
-     * messages is shown as an error, whatever the local status.
+     * The screen state for this [local] state, these [messages] and the connectivity
+     * ([online]). A failure to read the messages is shown as an error, whatever the local
+     * status. The reply being revealed shows only its visible part.
      */
-    private fun toScreenState(local: LocalState, messages: ObservedMessages) =
+    private fun toScreenState(local: LocalState, messages: ObservedMessages, online: Boolean) =
         ActiveChatScreenState(
             chatTitle = local.chatTitle,
-            messages = (messages as? ObservedMessages.Loaded)?.messages.orEmpty(),
+            messages = (messages as? ObservedMessages.Loaded)?.messages.orEmpty().revealedBy(local.revealing),
             inputText = local.inputText,
             attachedImage = local.attachedImage,
             status = if (messages is ObservedMessages.Failed) {
                 ChatStatus.Failed(reason = FailureReason.UNKNOWN, retry = ChatStatus.RetryAction.ReloadMessages)
             } else { local.status },
-            // TODO: from the ConnectivityObserver (Paulo), combined like the messages
-            isOffline = false,
+            isOffline = !online,
             editingMessageId = local.editing?.messageId,
             isLoadingMessages = messages is ObservedMessages.Loading,
         )
@@ -522,8 +626,21 @@ class ActiveChatScreenViewModel(
          */
         val STOP_TIMEOUT: Duration = 5.seconds
 
+        /** Time between two steps of the reveal of a new reply. */
+        val REVEAL_STEP: Duration = 30.milliseconds
+
         /**
-         * Factory that gives the ViewModel the app's repositories and the mentor service.
+         * Longest a reply takes to be revealed: a longer reply shows more characters per step,
+         * so the user never waits long for text that has already arrived.
+         */
+        val REVEAL_MAX_DURATION: Duration = 3.seconds
+
+        /** Fewest characters shown per step, so short replies are not revealed too slowly. */
+        const val REVEAL_MIN_CHARS_PER_STEP = 2
+
+        /**
+         * Factory that gives the ViewModel the app's repositories, the mentor service and the
+         * connectivity observer.
          * @param chatId The saved chat to open, or `null` for a new chat.
          */
         fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
@@ -532,10 +649,27 @@ class ActiveChatScreenViewModel(
                     chatRepository = dependencies.chatRepository,
                     messageRepository = dependencies.messageRepository,
                     llmService = dependencies.llmProviderService,
+                    connectivityObserver = dependencies.connectivityObserver,
                     initialChatId = chatId,
                 )
             }
         }
+    }
+}
+
+/**
+ * How many characters of a reply with the given [length] are visible at each step of its
+ * reveal, one step every [ActiveChatScreenViewModel.REVEAL_STEP], ending with the whole reply.
+ * Takes at most [ActiveChatScreenViewModel.REVEAL_MAX_DURATION].
+ */
+internal fun revealedLengths(length: Int): Flow<Int> = flow {
+    val maxSteps = (ActiveChatScreenViewModel.REVEAL_MAX_DURATION / ActiveChatScreenViewModel.REVEAL_STEP).toInt()
+    val charsPerStep = maxOf(ActiveChatScreenViewModel.REVEAL_MIN_CHARS_PER_STEP, (length + maxSteps - 1) / maxSteps)
+    var visible = 0
+    while (visible < length) {
+        visible = minOf(length, visible + charsPerStep)
+        emit(visible)
+        if (visible < length) delay(ActiveChatScreenViewModel.REVEAL_STEP)
     }
 }
 
