@@ -1,14 +1,13 @@
 package isel.pdm.droidmentor.screens.settings
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.DroidMentorApplication
 import isel.pdm.droidmentor.buildLogTag
-import isel.pdm.droidmentor.data.datastore.CredentialsRepository
-import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
+import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
+import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository

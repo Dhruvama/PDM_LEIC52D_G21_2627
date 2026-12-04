@@ -7,7 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.buildLogTag
-import isel.pdm.droidmentor.data.datastore.SessionRepository
+import isel.pdm.droidmentor.adapters.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow

@@ -1,8 +1,8 @@
 package isel.pdm.droidmentor.screens.activechat
 
-import isel.pdm.droidmentor.data.fakes.FakeChatRepository
-import isel.pdm.droidmentor.data.fakes.FakeLlmProviderService
-import isel.pdm.droidmentor.data.fakes.FakeMessageRepository
+import isel.pdm.droidmentor.adapters.fakes.FakeChatRepository
+import isel.pdm.droidmentor.adapters.fakes.FakeLlmProviderService
+import isel.pdm.droidmentor.adapters.fakes.FakeMessageRepository
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage

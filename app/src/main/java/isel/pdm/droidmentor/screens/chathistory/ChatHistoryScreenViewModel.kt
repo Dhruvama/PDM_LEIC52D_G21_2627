@@ -282,7 +282,8 @@ class ChatHistoryScreenViewModel(
         val chat = _undoableChat.value ?: return
         _undoableChat.value = null
         _deletingIds.update { it + chat.id }
-        // NonCancellable: onCleared also calls this, when viewModelScope is already cancelled
+
+        // TODO() supervisor job
         viewModelScope.launch(NonCancellable) {
             try {
                 repository.delete(chat.id)

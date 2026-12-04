@@ -1,8 +1,8 @@
 package isel.pdm.droidmentor
 
-import isel.pdm.droidmentor.data.datastore.CredentialsRepository
-import isel.pdm.droidmentor.data.datastore.MentorSettingsRepository
-import isel.pdm.droidmentor.data.datastore.SessionRepository
+import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
+import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
+import isel.pdm.droidmentor.adapters.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
