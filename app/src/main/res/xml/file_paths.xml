@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files that the FileProvider may share: the photos being taken with the camera -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>

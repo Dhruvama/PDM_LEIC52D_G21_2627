@@ -2,7 +2,9 @@ package isel.pdm.droidmentor.screens.activechat
 
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -72,6 +74,9 @@ private const val TITLE_MAX_LENGTH = 30
  *
  * A new reply arrives whole, but is shown a few characters at a time (see [revealedLengths]).
  * Only the display is gradual: the reply is saved whole as soon as it arrives.
+ *
+ * The photo the camera app is taking is kept in [savedState], so it is still attached if the
+ * system kills the app while the camera is open (see [onCameraOpened]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveChatScreenViewModel(
@@ -79,6 +84,7 @@ class ActiveChatScreenViewModel(
     private val messageRepository: MessageRepository,
     private val llmService: LlmProviderService,
     private val connectivityObserver: ConnectivityObserver,
+    private val savedState: SavedStateHandle,
     initialChatId: Long? = null,
 ) : ViewModel() {
 
@@ -219,6 +225,25 @@ class ActiveChatScreenViewModel(
      * In a later phase the file is copied to app storage before being kept.
      */
     fun attachImage(uri: Uri) { _local.update { it.copy(attachedImage = uri) } }
+
+    /**
+     * Remembers [target] as the file the camera app is writing the photo to, until
+     * [onPhotoTaken]. Survives the system killing the app meanwhile.
+     */
+    fun onCameraOpened(target: Uri) { savedState[PENDING_PHOTO] = target }
+
+    /**
+     * Attaches the photo given to [onCameraOpened] if the camera app [saved] it, and forgets it
+     * either way. Ignored if no photo is pending.
+     */
+    fun onPhotoTaken(saved: Boolean) {
+        val photo = savedState.remove<Uri>(PENDING_PHOTO)
+        if (photo == null) {
+            Log.d(logTag, "onPhotoTaken ignored: no photo pending")
+            return
+        }
+        if (saved) attachImage(photo)
+    }
 
     /** Removes the attached image. Ignored if there is none. */
     fun removeAttachedImage() {
@@ -638,9 +663,12 @@ class ActiveChatScreenViewModel(
         /** Fewest characters shown per step, so short replies are not revealed too slowly. */
         const val REVEAL_MIN_CHARS_PER_STEP = 2
 
+        /** Key of the pending camera photo in the [SavedStateHandle]. */
+        private const val PENDING_PHOTO = "pendingPhoto"
+
         /**
-         * Factory that gives the ViewModel the app's repositories, the mentor service and the
-         * connectivity observer.
+         * Factory that gives the ViewModel the app's repositories, the mentor service, the
+         * connectivity observer and its saved state.
          * @param chatId The saved chat to open, or `null` for a new chat.
          */
         fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
@@ -650,6 +678,7 @@ class ActiveChatScreenViewModel(
                     messageRepository = dependencies.messageRepository,
                     llmService = dependencies.llmProviderService,
                     connectivityObserver = dependencies.connectivityObserver,
+                    savedState = createSavedStateHandle(),
                     initialChatId = chatId,
                 )
             }

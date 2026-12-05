@@ -60,6 +60,8 @@ private val logTag = buildLogTag("ActiveChatScreen")
  * gathers from its cloud.
  * @param onBack Called when the user taps the back button.
  * @param onHistory Called when the user taps the history button.
+ * @param onAttach Called when the user taps the attachment button, to pick an image from the gallery.
+ * @param onCamera Called when the user taps the camera button, to take a photo.
  */
 @Composable
 fun ActiveChatScreen(
@@ -67,7 +69,9 @@ fun ActiveChatScreen(
     assembleLogo: Boolean,
     onTitle: () -> Unit,
     onHistory: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onAttach: () -> Unit,
+    onCamera: () -> Unit,
 ) {
     // Collected only while the screen is visible; the ViewModel stops observing the messages after that
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -76,7 +80,7 @@ fun ActiveChatScreen(
     val scope = rememberCoroutineScope()
 
     // Created once and reused across recompositions; the keys recreate it only if one of them changes.
-    val actions = remember(viewModel, onTitle, onHistory, onSettings, clipboard, scope) {
+    val actions = remember(viewModel, onTitle, onHistory, onSettings, onAttach, onCamera, clipboard, scope) {
         object : ActiveChatActions {
             // `.invoke()` makes it explicit that these call the screen's parameters, not this object's own functions.
             override fun onTitle() = onTitle.invoke()
@@ -87,17 +91,9 @@ fun ActiveChatScreen(
 
             override fun onInputChange(text: String) = viewModel.updateInput(text)
 
-            override fun onAttach() {
-                Log.v(logTag, "Attach clicked")
-                // TODO (phase E): pick an image from the gallery
-                //viewModel.attachImage(uri = uri)
-            }
+            override fun onAttach() = onAttach.invoke()
 
-            override fun onCamera() {
-                Log.v(logTag, "Camera clicked")
-                // TODO (phase E): take a photo
-                //viewModel.attachImage(uri = uri)
-            }
+            override fun onCamera() = onCamera.invoke()
 
             override fun onRemoveAttachment() = viewModel.removeAttachedImage()
 

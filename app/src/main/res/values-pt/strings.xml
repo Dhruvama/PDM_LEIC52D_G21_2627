@@ -53,6 +53,11 @@
     <!-- Active Chat: attachment preview -->
     <string name="attachment_remove">Remover anexo</string>
 
+    <!-- Images -->
+    <string name="image_not_available">Imagem indisponível</string>
+    <string name="gallery_not_available">A galeria não está disponível</string>
+    <string name="camera_not_available">A câmara não está disponível</string>
+
     <!-- Active Chat: code block -->
     <string name="code_block_expand">Expandir código</string>
     <string name="expanded_code_title">Código</string>

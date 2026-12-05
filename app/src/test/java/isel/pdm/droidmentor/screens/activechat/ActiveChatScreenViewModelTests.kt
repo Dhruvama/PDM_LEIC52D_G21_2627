@@ -1,5 +1,6 @@
 package isel.pdm.droidmentor.screens.activechat
 
+import androidx.lifecycle.SavedStateHandle
 import isel.pdm.droidmentor.adapters.fakes.FakeChatRepository
 import isel.pdm.droidmentor.adapters.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.adapters.fakes.FakeMessageRepository
@@ -78,7 +79,7 @@ class ActiveChatScreenViewModelTests {
         chatRepository: ChatRepository = FakeChatRepository(emptyList()),
         connectivity: ConnectivityObserver = SwitchableConnectivity(),
     ): ActiveChatScreenViewModel {
-        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm, connectivity)
+        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm, connectivity, SavedStateHandle())
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -300,6 +301,7 @@ class ActiveChatScreenViewModelTests {
             messageRepository = messages,
             llmService = llm,
             connectivityObserver = SwitchableConnectivity(),
+            savedState = SavedStateHandle(),
             initialChatId = savedChat.id,
         )
         backgroundScope.launch { vm.state.collect {} }

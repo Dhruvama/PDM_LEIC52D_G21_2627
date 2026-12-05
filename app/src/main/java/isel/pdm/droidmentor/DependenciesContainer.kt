@@ -3,6 +3,7 @@ package isel.pdm.droidmentor
 import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
+import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
@@ -37,5 +38,5 @@ interface DependenciesContainer {
     val mentorSettingsRepository: MentorSettingsRepository
 
     /** The validator that tests Gemini API Keys. */
-    val apiKeyValidator: isel.pdm.droidmentor.domain.chat.ApiKeyValidator
+    val apiKeyValidator: ApiKeyValidator
 }
