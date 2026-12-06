@@ -9,6 +9,7 @@ import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.navigation.ActiveChatSession
+import isel.pdm.droidmentor.replies.ReplyStreamer
 
 /**
  * The application's dependencies, shared by every screen.
@@ -28,6 +29,12 @@ interface DependenciesContainer {
 
     /** The service that generates the mentor's replies. */
     val llmProviderService: LlmProviderService
+
+    /**
+     * Asks for the mentor's replies and saves them as they arrive, in the application's scope,
+     * so that a reply is finished even if the user leaves the chat meanwhile.
+     */
+    val replyStreamer: ReplyStreamer
 
     /** The repository's session*/
     val sessionRepository: SessionRepository

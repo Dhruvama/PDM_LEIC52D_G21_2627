@@ -102,6 +102,43 @@ class RoomMessageRepositoryTest {
         assertEquals(listOf("q1", "a1"), emissions.receive().map { it.text })
     }
 
+    // Updating
+
+    @Test
+    fun updateMessage_changes_only_the_text_of_that_message() = runTest {
+        // Arrange
+        val chatId = createChat()
+        val image = URI.create("content://images/1")
+        sut.add(chatId, Author.USER, "q1", image)
+        val reply = sut.add(chatId, Author.MENTOR, "")
+
+        // Act
+        sut.updateMessage(reply, "A View")
+        sut.updateMessage(reply, "A ViewModel holds state.")
+
+        // Assert
+        assertEquals(
+            listOf(
+                ChatMessage(reply - 1, Author.USER, "q1", image),
+                ChatMessage(reply, Author.MENTOR, "A ViewModel holds state."),
+            ),
+            sut.messages(chatId).first(),
+        )
+    }
+
+    @Test
+    fun updateMessage_of_a_message_that_does_not_exist_changes_nothing() = runTest {
+        // Arrange
+        val chatId = createChat()
+        sut.add(chatId, Author.USER, "q1")
+
+        // Act
+        sut.updateMessage(42, "changed")
+
+        // Assert
+        assertEquals(listOf("q1"), textsOf(chatId))
+    }
+
     // Rewriting
 
     @Test

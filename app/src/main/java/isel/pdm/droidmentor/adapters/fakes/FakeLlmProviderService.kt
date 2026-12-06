@@ -4,6 +4,8 @@ import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -16,14 +18,17 @@ import kotlin.time.Duration.Companion.milliseconds
  * therefore not thread safe.
  *
  * @param latency How long each call waits before answering, to simulate the network.
+ * @param pieceInterval Time between two pieces of a streamed reply (see [streamReply]).
  */
 class FakeLlmProviderService(
     private val latency: Duration = 1500.milliseconds,
+    private val pieceInterval: Duration = 60.milliseconds,
 ) : LlmProviderService {
 
     /**
-     * When not `null`, the next call to [generateReply] throws it, after the delay, and it is
-     * reset to `null`. Used by tests to simulate service errors.
+     * When not `null`, the next stream of [streamReply] fails with it after the delay, before
+     * any piece, and it is reset to `null`. Used by tests to
+     * simulate service errors.
      */
     var nextFailure: RemoteServiceException? = null
 
@@ -63,28 +68,57 @@ class FakeLlmProviderService(
     private var replyCount = 0
 
     /**
-     * Waits [latency], to simulate the network, then answers with the next canned reply. The
-     * content of the history is ignored.
+     * The reply comes in pieces of [PIECE_LENGTH] characters, one every
+     * [pieceInterval], as Gemini's streaming endpoint does. Waits [latency] before the first piece.
+     * Every collection gives the next canned reply.
      *
      * @param history The whole chat, oldest first. The last message is the user's.
-     * @return The next canned reply.
-     * @throws RemoteServiceException When [nextFailure] is set.
+     * @return The pieces of the next canned reply.
      * @throws IllegalArgumentException If [history] is empty.
      */
-    override suspend fun generateReply(history: List<ChatMessage>): String {
-        delay(latency) // Simulate the network
-
-        val failure = nextFailure
-        if (failure != null) {
-            nextFailure = null
-            throw failure
-        }
-
+    override suspend fun streamReply(history: List<ChatMessage>): Flow<String> {
         // An empty history is a bug in the caller, not a service failure
         require(history.isNotEmpty()) { "History must not be empty" }
 
+        return flow {
+            delay(latency) // Simulate the network
+
+            val failure = nextFailure
+            if (failure != null) {
+                nextFailure = null
+                throw failure
+            }
+
+            val reply = nextCannedReply()
+            reply.chunked(PIECE_LENGTH).forEachIndexed { i, piece ->
+                if (i > 0) {
+                    delay(pieceInterval)
+                    val midStream = nextFailureMidStream
+                    if (midStream != null) {
+                        nextFailureMidStream = null
+                        throw midStream
+                    }
+                }
+                emit(piece)
+            }
+        }
+    }
+
+    /**
+     * When not `null`, the next stream of [streamReply] fails with it after its first piece,
+     * and it is reset to `null`. Used by tests to simulate a reply that breaks in the middle.
+     */
+    var nextFailureMidStream: RemoteServiceException? = null
+
+    /** The next canned reply, cycling back to the first after the last. */
+    private fun nextCannedReply(): String {
         val reply = cannedReplies[replyCount % cannedReplies.size]
         replyCount++
         return reply
+    }
+
+    private companion object {
+        /** How many characters each piece of a streamed reply has. */
+        const val PIECE_LENGTH = 12
     }
 }

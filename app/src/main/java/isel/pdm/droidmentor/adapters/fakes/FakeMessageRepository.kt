@@ -109,4 +109,17 @@ class FakeMessageRepository(
         if (position == -1) return
         saved.value = chats + (chatId to messages.take(position))
     }
+
+    /**
+     * Waits 100 ms, to simulate writing to the database. Does nothing if no chat has the message.
+     *
+     * @param messageId Id of the message to change, in whichever chat it is.
+     * @param text The whole new text of the message.
+     */
+    override suspend fun updateMessage(messageId: Long, text: String) {
+        delay(100.milliseconds) // Simulate writing to the database
+        val chats = saved.value
+        val (chatId, messages) = chats.entries.find { (_, messages) -> messages.any { it.id == messageId } } ?: return
+        saved.value = chats + (chatId to messages.map { if (it.id == messageId) it.copy(text = text) else it })
+    }
 }

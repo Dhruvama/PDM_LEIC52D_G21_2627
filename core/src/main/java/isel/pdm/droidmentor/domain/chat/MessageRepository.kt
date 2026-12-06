@@ -50,4 +50,16 @@ interface MessageRepository {
      * @throws PersistenceException If the messages cannot be deleted.
      */
     suspend fun deleteFrom(chatId: Long, messageId: Long)
+
+    /**
+     * Replaces the text of the message with the given [messageId] with [text]. The message keeps
+     * its id, author, image and time, and its place in the chat; nothing else changes.
+     * Used to save the mentor's reply as it arrives, a piece at a time.
+     * Does nothing if the message does not exist.
+     *
+     * @param messageId Id of the message to change.
+     * @param text The whole new text of the message (not only the part that is new).
+     * @throws PersistenceException If the message cannot be changed.
+     */
+    suspend fun updateMessage(messageId: Long, text: String)
 }

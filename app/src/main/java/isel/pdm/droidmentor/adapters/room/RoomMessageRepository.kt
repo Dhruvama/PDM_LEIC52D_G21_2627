@@ -59,4 +59,10 @@ class RoomMessageRepository(
             dao.deleteFrom(chatId, messageId)
         }
     }
+
+    override suspend fun updateMessage(messageId: Long, text: String) {
+        translatingErrors(errorMessage = "Failed to update message") {
+            dao.setText(messageId, text)
+        }
+    }
 }

@@ -2,7 +2,6 @@ package isel.pdm.droidmentor.screens.activechat
 
 import android.content.ClipData
 import android.net.Uri
-import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,7 +28,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import isel.pdm.droidmentor.R
-import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.screens.activechat.components.ChatInputComponent
 import isel.pdm.droidmentor.screens.activechat.components.ChatTopBarComponent
 import isel.pdm.droidmentor.screens.activechat.components.MessageListComponent
@@ -47,10 +45,11 @@ import isel.pdm.droidmentor.ui.theme.PresetThemes
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
 import kotlinx.coroutines.launch
 import java.net.URI
+import androidx.core.net.toUri
 
 const val ACTIVE_CHAT_SCREEN_TAG = "active_chat_screen"
 
-private val logTag = buildLogTag("ActiveChatScreen")
+//private val logTag = buildLogTag("ActiveChatScreen")
 
 /**
  * Root of the Active Chat screen: connects [viewModel] to the stateless screen content.
@@ -58,7 +57,6 @@ private val logTag = buildLogTag("ActiveChatScreen")
  * @param viewModel Holds the chat and handles the user's actions.
  * @param assembleLogo `true` when coming from the Title screen, so the welcome's logo
  * gathers from its cloud.
- * @param onBack Called when the user taps the back button.
  * @param onHistory Called when the user taps the history button.
  * @param onAttach Called when the user taps the attachment button, to pick an image from the gallery.
  * @param onCamera Called when the user taps the camera button, to take a photo.
@@ -187,6 +185,7 @@ private fun ActiveChatScreenContent(
                     assembleLogo = assembleLogo,
                     logoColors = logoColors,
                     editingMessageId = state.editingMessageId,
+                    streamingMessageId = state.streamingMessageId,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -423,7 +422,7 @@ private fun ActiveChatScreenEditingWithImagePreview() {
                 messages = previewMessagesWithImage,
                 editingMessageId = previewImageMessage.id,
                 inputText = previewImageMessage.text,
-                attachedImage = Uri.parse(previewImageMessage.imageUri.toString()),
+                attachedImage = previewImageMessage.imageUri.toString().toUri(),
             ),
             actions = PreviewActions,
         )

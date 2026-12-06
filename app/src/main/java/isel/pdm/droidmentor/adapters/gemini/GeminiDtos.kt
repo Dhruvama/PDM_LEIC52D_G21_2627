@@ -6,8 +6,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * DTOs of Gemini's generateContent endpoint. They mirror the JSON of the request and of the
- * response; only the fields used by the app are declared.
+ * DTOs of Gemini's streamGenerateContent endpoint. It mirrors the JSON of
+ * the request and of the response; only the fields used by the app are declared;
+ * Answers with a sequence of responses (chunks), each with only the text that is new.
  *
  * Request:
  * { "system_instruction": { "parts": [{ "text": "..." }] },
@@ -20,8 +21,7 @@ import kotlinx.serialization.Serializable
  */
 
 /**
- * The body of a generateContent request. Requests are stateless: [contents] carries the whole
- * chat, oldest first.
+ * The body of a streamGenerateContent request
  *
  * @property contents The chat: alternating user and model turns, ending with the user's.
  * @property systemInstruction How the model must behave (the mentor's persona); not a turn.
@@ -48,7 +48,7 @@ internal data class GeminiContent(
 @Serializable
 internal data class GeminiPart(val text: String? = null)
 
-/** The body of a generateContent response. */
+/** One chunk of a streamed response */
 @Serializable
 internal data class GeminiResponse(
     val candidates: List<GeminiCandidate> = emptyList(),
@@ -58,7 +58,7 @@ internal data class GeminiResponse(
 /**
  * One reply of the model. Only one is asked for (the default).
  *
- * @property finishReason Why the model stopped (e.g. "STOP", "MAX_TOKENS", "SAFETY").
+ * @property finishReason Why the model stopped Only in the last chunk(e.g. "STOP", "MAX_TOKENS", "SAFETY").
  */
 @Serializable
 internal data class GeminiCandidate(
@@ -96,19 +96,20 @@ internal fun geminiRequestOf(history: List<ChatMessage>, systemInstruction: Stri
         systemInstruction = GeminiContent(parts = listOf(GeminiPart(systemInstruction))),
     )
 
-/** Why there is no [replyText]: the block and finish reasons Gemini gave, for the logs. */
+/** Why there is no reply: the block and finish reasons Gemini gave, for the logs. */
 internal fun GeminiResponse.noReplyReason(): String =
     "Gemini gave no reply (blockReason=${promptFeedback?.blockReason}, " +
             "finishReason=${candidates.firstOrNull()?.finishReason})"
 
 /**
- * The text of the reply: the text parts of the first candidate, joined.
- * `null` if there is none (e.g. the request or the reply was blocked).
+ * The text of this chunk of a streamed reply: the text parts of the first candidate, joined.
+ * Blank text is kept (e.g. the line breaks between two paragraphs), and a
+ * chunk without text (e.g. only with the finish reason) gives an empty string.
  */
-internal fun GeminiResponse.replyText(): String? =
+internal fun GeminiResponse.chunkText(): String =
     candidates.firstOrNull()
         ?.content
         ?.parts
         ?.mapNotNull { it.text }
         ?.joinToString(separator = "")
-        ?.takeIf { it.isNotBlank() }
+        .orEmpty()

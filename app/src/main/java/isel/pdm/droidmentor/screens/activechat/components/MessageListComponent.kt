@@ -67,6 +67,8 @@ const val SUGGESTION_CHIP_TAG = "suggestion_chip"
  * @param logoColors Colors of the welcome's logo chosen by the user, or `null` to use the theme.
  * @param editingMessageId Id of the user message being edited, or `null` if not editing.
  * See [ComponentMessages].
+ * @param streamingMessageId Id of the mentor's reply still being shown as it arrives, or `null`
+ * if there is none. See [ComponentMessages].
  * @param modifier Modifier applied to the list (or to the welcome's container when empty).
  */
 @Composable
@@ -81,6 +83,7 @@ fun MessageListComponent(
     assembleLogo: Boolean = false,
     logoColors: ParticleLogoColors? = null,
     editingMessageId: Long? = null,
+    streamingMessageId: Long? = null,
 ) {
     if (messages.isEmpty() && !isWaitingForReply) {
         Box(
@@ -102,6 +105,7 @@ fun MessageListComponent(
             onRegenerateMessage = onRegenerateMessage,
             modifier = modifier,
             editingMessageId = editingMessageId,
+            streamingMessageId = streamingMessageId,
         )
     }
 }
@@ -114,6 +118,9 @@ fun MessageListComponent(
  * While a message is being edited, it is highlighted, the messages after it are dimmed,
  * the edit buttons are hidden, and the list scrolls to it.
  *
+ * Once the reply starts to appear ([streamingMessageId]), it replaces the thinking indicator, and
+ * its avatar is animated until it is whole.
+ *
  * @param messages Messages to show, oldest first.
  * @param isWaitingForReply `true` while the mentor's reply is pending.
  * @param onEditMessage Called with the user's message whose "Edit" button was tapped.
@@ -121,6 +128,8 @@ fun MessageListComponent(
  * @param onRegenerateMessage Called with the mentor's message whose "Regenerate" button was tapped.
  * @param modifier Modifier applied to the list.
  * @param editingMessageId Id of the user message being edited, or `null` if not editing.
+ * @param streamingMessageId Id of the mentor's reply still being shown as it arrives, or `null`
+ * if there is none.
  */
 @Composable
 private fun ComponentMessages(
@@ -131,14 +140,17 @@ private fun ComponentMessages(
     onRegenerateMessage: (ChatMessage) -> Unit,
     modifier: Modifier = Modifier,
     editingMessageId: Long? = null,
+    streamingMessageId: Long? = null,
 ) {
     val listState = rememberLazyListState()
     // -1 when not editing.
     val editIndex = messages.indexOfFirst { it.id == editingMessageId }
+    // The reply being shown takes the place of the thinking indicator
+    val isThinking = isWaitingForReply && streamingMessageId == null
 
-    LaunchedEffect(messages.size, isWaitingForReply) {
+    LaunchedEffect(messages.size, isThinking) {
         var lastIndex = messages.size - 1
-        if (isWaitingForReply) lastIndex += 1
+        if (isThinking) lastIndex += 1
         if (lastIndex >= 0) {
             listState.animateScrollToItem(lastIndex)
         }
@@ -160,7 +172,7 @@ private fun ComponentMessages(
             contentType = { _, message -> message.author },
         ) { i, message ->
             // These messages will be replaced when the edit is sent.
-            val itemModifier = if (editIndex >= 0 && i > editIndex) {
+            val itemModifier = if (editIndex in 0..<i) {
                 Modifier.alpha(0.35f)
             } else {
                 Modifier
@@ -177,13 +189,12 @@ private fun ComponentMessages(
                     message = message,
                     onCopyClick = { onCopyMessage(message) },
                     onRegenerateClick = { onRegenerateMessage(message) },
-                    // TODO: true for the message being streamed, once Gemini streaming exists
-                    isAvatarAnimated = false,
+                    isAvatarAnimated = message.id == streamingMessageId,
                     modifier = itemModifier,
                 )
             }
         }
-        if (isWaitingForReply) {
+        if (isThinking) {
             item(key = "thinking") {
                 ThinkingIndicatorComponent()
             }
@@ -234,12 +245,16 @@ private fun ComponentEmptyChatWelcome(
 private fun ComponentWelcomeGreeting() {
     val colors = LocalAppColors.current
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val timeGreeting = if (hour in 5..11) {
-        stringResource(R.string.welcome_good_morning)
-    } else if (hour in 12..18) {
-        stringResource(R.string.welcome_good_afternoon)
-    } else {
-        stringResource(R.string.welcome_good_evening)
+    val timeGreeting = when (hour) {
+        in 5..11 -> {
+            stringResource(R.string.welcome_good_morning)
+        }
+        in 12..18 -> {
+            stringResource(R.string.welcome_good_afternoon)
+        }
+        else -> {
+            stringResource(R.string.welcome_good_evening)
+        }
     }
     val question = stringResource(R.string.welcome_question)
 
@@ -352,6 +367,25 @@ private fun MessageListComponentWaitingPreview() {
                 onCopyMessage = { },
                 onRegenerateMessage = { },
                 onSuggestionClick = { },
+            )
+        }
+    }
+}
+
+/** The last reply is arriving: shown in part, with its avatar animated, and no thinking indicator. */
+@Preview(widthDp = 400, heightDp = 640)
+@Composable
+private fun MessageListComponentStreamingPreview() {
+    DroidMentorTheme(colors = DefaultDarkColors) {
+        Box(Modifier.fillMaxSize().glowBackground(LocalAppColors.current)) {
+            MessageListComponent(
+                messages = previewChat.dropLast(1) + previewChat.last().let { it.copy(text = it.text.take(60)) },
+                isWaitingForReply = true,
+                onEditMessage = { },
+                onCopyMessage = { },
+                onRegenerateMessage = { },
+                onSuggestionClick = { },
+                streamingMessageId = previewChat.last().id,
             )
         }
     }

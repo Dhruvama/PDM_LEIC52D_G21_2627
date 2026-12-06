@@ -20,6 +20,7 @@ import isel.pdm.droidmentor.adapters.room.RoomChatRepository
 import isel.pdm.droidmentor.adapters.room.RoomMessageRepository
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.navigation.ActiveChatSession
+import isel.pdm.droidmentor.replies.ReplyStreamer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,6 +98,11 @@ class DroidMentorApplication : DependenciesContainer, Application() {
      */
     private val applicationScope: CoroutineScope by lazy {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    }
+
+    /** Mentor's replies, streamed and saved in the [applicationScope], so leaving the chat doesn't stop them. */
+    override val replyStreamer: ReplyStreamer by lazy {
+        ReplyStreamer(llmProviderService, messageRepository, applicationScope)
     }
 
     override val sessionRepository: SessionRepository by lazy {

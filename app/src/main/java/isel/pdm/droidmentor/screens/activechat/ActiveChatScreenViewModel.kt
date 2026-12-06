@@ -15,7 +15,6 @@ import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.FailureReason
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
-import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
@@ -25,10 +24,11 @@ import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
+import isel.pdm.droidmentor.replies.ReplyProgress
+import isel.pdm.droidmentor.replies.ReplyStreamer
+import isel.pdm.droidmentor.replies.isFinished
+import isel.pdm.droidmentor.replies.getSavedReply
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,17 +36,19 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.URI
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import androidx.core.net.toUri
+import isel.pdm.droidmentor.replies.arrivedLength
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 
 /** Maximum length of the chat title shown in the top bar, taken from the first message. */
 private const val TITLE_MAX_LENGTH = 30
@@ -67,13 +69,16 @@ private const val TITLE_MAX_LENGTH = 30
  * The messages and the connectivity are only observed while the [state] is being collected, and
  * for [STOP_TIMEOUT] afterward, so that observation is not restarted on configuration changes.
  *
- * Every reply is asked to [llmService] with the whole saved chat, since the service
- * is stateless. The connectivity is checked right before, and nothing is asked offline.
- * Replies and other operations run in `viewModelScope`, so they complete even if
- * the screen stops collecting the state for a while (e.g. in the background).
+ * Every reply is asked to [replyStreamer], which sends the whole saved chat and saves the reply
+ * as it arrives, a piece at a time. The connectivity is checked right before, and nothing is
+ * asked offline. The reply runs in the application's scope, so it is finished and saved even if
+ * the user leaves the chat; opening that chat again while it is arriving follows it (see
+ * [ReplyStreamer.runningReply]). The other operations run in `viewModelScope`, so they complete even
+ * if the screen stops collecting the state for a while (e.g. in the background).
  *
- * A new reply arrives whole, but is shown a few characters at a time (see [revealedLengths]).
- * Only the display is gradual: the reply is saved whole as soon as it arrives.
+ * The reply is shown a few characters at a time, following what has arrived (see
+ * [revealedLengths]). Only the display is gradual: each piece is saved as soon as it arrives.
+ * The screen only shows the part already revealed, so copying the reply copies that part.
  *
  * The photo the camera app is taking is kept in [savedState], so it is still attached if the
  * system kills the app while the camera is open (see [onCameraOpened]).
@@ -82,7 +87,7 @@ private const val TITLE_MAX_LENGTH = 30
 class ActiveChatScreenViewModel(
     private val chatRepository: ChatRepository,
     private val messageRepository: MessageRepository,
-    private val llmService: LlmProviderService,
+    private val replyStreamer: ReplyStreamer,
     private val connectivityObserver: ConnectivityObserver,
     private val savedState: SavedStateHandle,
     initialChatId: Long? = null,
@@ -140,18 +145,11 @@ class ActiveChatScreenViewModel(
         data object Failed : ObservedMessages
     }
 
-    /** A reply of the mentor, saved as the message with the given [messageId]. */
-    private data class SavedReply(val messageId: Long, val text: String)
-
     private val _local = MutableStateFlow(LocalState())
     private val _observation = MutableStateFlow(Observation(initialChatId))
     /** `Id` of the current chat, or `null` while it is a new chat with nothing sent yet. */
     private val currentChatId: Long?
         get() = _observation.value.chatId
-
-    init {
-        if (initialChatId != null) loadTitle(initialChatId)
-    }
 
     private val noMessages = ObservedMessages.Loaded(emptyList())
 
@@ -189,12 +187,6 @@ class ActiveChatScreenViewModel(
             initialValue = true,
         )
 
-    /**
-     * The ongoing reveal of the newest reply, if any (see [startReveal]).
-     * A new reply, or [finishReveal], cancels it.
-     */
-    private var revealJob: Job? = null
-
     /** What the screen shows, built from the local state, the observed messages and the connectivity. */
     val state: StateFlow<ActiveChatScreenState> =
         combine(_local, observedMessages, isOnline, ::toScreenState)
@@ -210,6 +202,14 @@ class ActiveChatScreenViewModel(
      */
     private val currentState: ActiveChatScreenState
         get() = toScreenState(_local.value, observedMessages.value, isOnline.value)
+
+    init {
+        // After every property, since opening a chat uses them
+        if (initialChatId != null) {
+            loadTitle(initialChatId)
+            followRunningReply(initialChatId)
+        }
+    }
 
     /**
      * Sets the text typed in the composer to [text].
@@ -401,7 +401,6 @@ class ActiveChatScreenViewModel(
             ChatStatus.RetryAction.RequestReply -> {
                 val chatId = currentChatId ?: return
                 viewModelScope.launch { requestReply(chatId) }
-
             }
             is ChatStatus.RetryAction.Regenerate -> {
                 _local.update { it.copy(status = ChatStatus.Idle) }
@@ -539,49 +538,57 @@ class ActiveChatScreenViewModel(
     //------------------------------------------------–-------------------------------------------//
 
     /**
-     * Asks for the mentor's reply to the saved chat with the given [chatId], saves it and starts
-     * showing it gradually. Shows [ChatStatus.Waiting] meanwhile, then [ChatStatus.Idle], or
-     * [ChatStatus.Failed] if it fails.
+     * Asks for the mentor's reply to the saved chat with the given [chatId] and follows it as it
+     * arrives (see [followReply]). Shows [ChatStatus.Waiting] meanwhile, then [ChatStatus.Idle],
+     * or [ChatStatus.Failed] if it fails.
      *
      * The connectivity is checked first: offline, nothing is asked and
      * [FailureReason.NO_CONNECTION] is shown, with a retry that asks again.
      */
     private suspend fun requestReply(chatId: Long) {
-        // A new reply replaces the one being revealed, which is then shown whole
-        finishReveal()
         _local.update { it.copy(status = ChatStatus.Waiting) }
         if (!isOnlineNow()) {
             Log.d(logTag, "reply not asked: offline")
             updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.RequestReply)
             return
         }
-        try {
-            val reply = fetchAndSaveReply(chatId)
-            startReveal(reply)
-            _local.update { it.copy(status = ChatStatus.Idle) }
-        } catch (e: RemoteServiceException) {
-            Log.w(logTag, "reply failed", e)
-            updateStateAfterFailure(e.toFailureReason(), ChatStatus.RetryAction.RequestReply)
-        } catch (e: PersistenceException) {
-            Log.w(logTag, "reply failed: storage error", e)
-            updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.RequestReply)
-        }
+        followReply(replyStreamer.start(chatId))
     }
 
     /**
-     * Sends the whole saved chat with the given [chatId] to the mentor and saves its reply.
-     * Reads the chat once (a snapshot, not a subscription), since the service is stateless.
-     *
-     * @return The saved reply.
-     * @throws RemoteServiceException If the mentor cannot give a reply.
-     * @throws PersistenceException If the chat cannot be read or the reply cannot be saved.
+     * Follows the reply to the chat with the given [chatId] if one is still arriving, asked before
+     * this ViewModel existed (e.g. by a screen that was closed meanwhile). The part already
+     * arrived is shown at once, and the rest gradually. Does nothing if no reply is arriving.
      */
-    private suspend fun fetchAndSaveReply(chatId: Long): SavedReply {
-        val history = messageRepository.messages(chatId).first()
-        val reply = llmService.generateReply(history)
-        val messageId = messageRepository.add(chatId, Author.MENTOR, reply)
-        return SavedReply(messageId, reply)
+    private fun followRunningReply(chatId: Long) {
+        val progress = replyStreamer.runningReply(chatId) ?: return
+        Log.d(logTag, "following the reply to chat $chatId, asked before")
+        _local.update { it.copy(status = ChatStatus.Waiting) }
+        viewModelScope.launch { followReply(progress, initiallyVisible = progress.value.arrivedLength) }
     }
+
+    /**
+     * Shows the reply with the given [progress] gradually as it arrives, and the status when it
+     * ends. The status stays [ChatStatus.Waiting] until the whole text is shown, then becomes
+     * [ChatStatus.Idle]; if the reply fails, its text is hidden at once (the [replyStreamer] deleted
+     * it) and [ChatStatus.Failed] is shown.
+     *
+     * Runs in `viewModelScope`: leaving the screen stops following the reply, not the reply.
+     *
+     * @param initiallyVisible How many characters of the reply are shown from the start.
+     */
+    private suspend fun followReply(progress: StateFlow<ReplyProgress>, initiallyVisible: Int = 0) =
+        coroutineScope {
+            val reveal = launch { reveal(progress, initiallyVisible) }
+            val end = progress.first { it.isFinished }
+            if (end is ReplyProgress.Failed) {
+                reveal.cancel()
+                showReplyFailed(end.cause)
+            } else {
+                reveal.join()   // the text keeps appearing after the last piece arrived
+                _local.update { it.copy(status = ChatStatus.Idle) }
+            }
+        }
 
     /** Whether the device is online right now, asked to [connectivityObserver] before each request. */
     private suspend fun isOnlineNow(): Boolean = connectivityObserver.isOnline.first()
@@ -589,34 +596,49 @@ class ActiveChatScreenViewModel(
     //-------------------------------- Mentor Message Slow Reveal --------------------------------//
 
     /**
-     * Starts showing the [reply] gradually, as the lengths of [revealedLengths] are emitted.
-     * It starts hidden, so the whole text is never shown before the reveal.
+     * Shows the reply with the given [progress] gradually, following what has arrived, until the
+     * whole text is shown. Only the first [initiallyVisible] characters are shown when its message
+     * appears, so the rest is never shown before the reveal. Does nothing if the reply fails before
+     * its message is created.
      */
-    private fun startReveal(reply: SavedReply) {
-        revealJob?.cancel()
-        _local.update { it.copy(revealing = Revealing(reply.messageId, visibleLength = 0)) }
-        revealJob = viewModelScope.launch {
-            revealedLengths(reply.text.length).collect { length ->
-                _local.update { it.copy(revealing = Revealing(reply.messageId, length)) }
-            }
-            _local.update { it.copy(revealing = null) }
+    private suspend fun reveal(progress: StateFlow<ReplyProgress>, initiallyVisible: Int) {
+        val messageId = replyMessageId(progress) ?: return
+        showRevealed(messageId, initiallyVisible)
+        revealedLengths(progress.arrivedLengths(), initiallyVisible).collect { length ->
+            showRevealed(messageId, length)
         }
+        stopRevealing()
     }
 
-    /** These messages with only the visible part of the one being [revealing], if any. */
-    private fun List<ChatMessage>.revealedBy(revealing: Revealing?): List<ChatMessage> =
-        if (revealing == null) this
-        else map {
-            if (it.id == revealing.messageId) it.copy(text = it.text.take(revealing.visibleLength))
-            else it
-        }
+    /**
+     * The id of the reply's message, once it is created (it is created empty, before the first
+     * piece), or `null` if the reply fails before that.
+     */
+    private suspend fun replyMessageId(progress: StateFlow<ReplyProgress>): Long? =
+        progress.first { it.getSavedReply != null || it.isFinished }.getSavedReply?.messageId
 
-    /** Stops the reveal in progress, if any, and shows the reply whole. */
-    private fun finishReveal() {
-        revealJob?.cancel()
-        revealJob = null
+    /** Shows only the first [visibleLength] characters of the reply with the given [messageId]. */
+    private fun showRevealed(messageId: Long, visibleLength: Int) {
+        _local.update { it.copy(revealing = Revealing(messageId, visibleLength)) }
+    }
+
+    /** Stops limiting the reply being revealed, if any: it is shown whole (or hidden, if deleted). */
+    private fun stopRevealing() {
         _local.update { it.copy(revealing = null) }
     }
+
+    /** Shows that the reply failed with [cause], with a retry that asks for it again. */
+    private fun showReplyFailed(cause: Exception) {
+        stopRevealing()
+        updateStateAfterFailure(cause.toReplyFailureReason(), ChatStatus.RetryAction.RequestReply)
+    }
+
+    /** The length of the reply each time more of it arrives, until it ends. */
+    private fun StateFlow<ReplyProgress>.arrivedLengths(): Flow<Int> =
+        transformWhile { current ->
+            current.getSavedReply?.let { emit(it.text.length) }
+            !current.isFinished
+        }
 
     //------------------------------------------------–-------------------------------------------//
 
@@ -630,10 +652,12 @@ class ActiveChatScreenViewModel(
      * ([online]). A failure to read the messages is shown as an error, whatever the local
      * status. The reply being revealed shows only its visible part.
      */
-    private fun toScreenState(local: LocalState, messages: ObservedMessages, online: Boolean) =
-        ActiveChatScreenState(
+    private fun toScreenState(local: LocalState, messages: ObservedMessages, online: Boolean): ActiveChatScreenState {
+        val shown = (messages as? ObservedMessages.Loaded)?.messages.orEmpty().revealedBy(local.revealing)
+        return ActiveChatScreenState(
             chatTitle = local.chatTitle,
-            messages = (messages as? ObservedMessages.Loaded)?.messages.orEmpty().revealedBy(local.revealing),
+            messages = shown,
+            streamingMessageId = local.revealing?.messageId?.takeIf { id -> shown.any { it.id == id } },
             inputText = local.inputText,
             attachedImage = local.attachedImage,
             status = if (messages is ObservedMessages.Failed) {
@@ -643,6 +667,19 @@ class ActiveChatScreenViewModel(
             editingMessageId = local.editing?.messageId,
             isLoadingMessages = messages is ObservedMessages.Loading,
         )
+    }
+
+    /**
+     * These messages with only the visible part of the one being [revealing], if any. Mentor
+     * messages with nothing visible are left out, so an empty bubble is never shown: the one being
+     * revealed, before its first step, and a reply just created by the [replyStreamer], before its
+     * first piece is saved.
+     */
+    private fun List<ChatMessage>.revealedBy(revealing: Revealing?): List<ChatMessage> =
+        mapNotNull {
+            val shown = if (it.id == revealing?.messageId) it.copy(text = it.text.take(revealing.visibleLength)) else it
+            shown.takeUnless { message -> message.author == Author.MENTOR && message.text.isEmpty() }
+        }
 
     companion object {
         /**
@@ -651,23 +688,11 @@ class ActiveChatScreenViewModel(
          */
         val STOP_TIMEOUT: Duration = 5.seconds
 
-        /** Time between two steps of the reveal of a new reply. */
-        val REVEAL_STEP: Duration = 30.milliseconds
-
-        /**
-         * Longest a reply takes to be revealed: a longer reply shows more characters per step,
-         * so the user never waits long for text that has already arrived.
-         */
-        val REVEAL_MAX_DURATION: Duration = 3.seconds
-
-        /** Fewest characters shown per step, so short replies are not revealed too slowly. */
-        const val REVEAL_MIN_CHARS_PER_STEP = 2
-
         /** Key of the pending camera photo in the [SavedStateHandle]. */
         private const val PENDING_PHOTO = "pendingPhoto"
 
         /**
-         * Factory that gives the ViewModel the app's repositories, the mentor service, the
+         * Factory that gives the ViewModel the app's repositories, the replies' streamer, the
          * connectivity observer and its saved state.
          * @param chatId The saved chat to open, or `null` for a new chat.
          */
@@ -676,7 +701,7 @@ class ActiveChatScreenViewModel(
                 ActiveChatScreenViewModel(
                     chatRepository = dependencies.chatRepository,
                     messageRepository = dependencies.messageRepository,
-                    llmService = dependencies.llmProviderService,
+                    replyStreamer = dependencies.replyStreamer,
                     connectivityObserver = dependencies.connectivityObserver,
                     savedState = createSavedStateHandle(),
                     initialChatId = chatId,
@@ -686,27 +711,18 @@ class ActiveChatScreenViewModel(
     }
 }
 
-/**
- * How many characters of a reply with the given [length] are visible at each step of its
- * reveal, one step every [ActiveChatScreenViewModel.REVEAL_STEP], ending with the whole reply.
- * Takes at most [ActiveChatScreenViewModel.REVEAL_MAX_DURATION].
- */
-internal fun revealedLengths(length: Int): Flow<Int> = flow {
-    val maxSteps = (ActiveChatScreenViewModel.REVEAL_MAX_DURATION / ActiveChatScreenViewModel.REVEAL_STEP).toInt()
-    val charsPerStep = maxOf(ActiveChatScreenViewModel.REVEAL_MIN_CHARS_PER_STEP, (length + maxSteps - 1) / maxSteps)
-    var visible = 0
-    while (visible < length) {
-        visible = minOf(length, visible + charsPerStep)
-        emit(visible)
-        if (visible < length) delay(ActiveChatScreenViewModel.REVEAL_STEP)
-    }
-}
-
 /** This Android Uri as the java.net.URI used by the domain. */
 private fun Uri.toJavaUri(): URI = URI.create(toString())
 
 /** This domain java.net.URI as the Android Uri used by the screen. */
 private fun URI.toAndroidUri(): Uri = toString().toUri()
+
+/**
+ * The reason shown to the user for this failure of a reply: a service failure gives its reason,
+ * a storage failure (or anything else) [FailureReason.UNKNOWN].
+ */
+private fun Exception.toReplyFailureReason(): FailureReason =
+    if (this is RemoteServiceException) toFailureReason() else FailureReason.UNKNOWN
 
 /** The reason shown to the user for this service failure. */
 private fun RemoteServiceException.toFailureReason(): FailureReason =

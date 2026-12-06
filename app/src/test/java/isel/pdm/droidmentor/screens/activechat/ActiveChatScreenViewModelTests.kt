@@ -1,6 +1,10 @@
 package isel.pdm.droidmentor.screens.activechat
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.adapters.fakes.FakeChatRepository
 import isel.pdm.droidmentor.adapters.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.adapters.fakes.FakeMessageRepository
@@ -14,11 +18,19 @@ import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.domain.history.ChatRepository
+import isel.pdm.droidmentor.replies.ReplyStreamer
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -49,11 +61,20 @@ class ActiveChatScreenViewModelTests {
     /** Unconfined, so the state reflects each action before the next line of the test. */
     private val dispatcher = UnconfinedTestDispatcher()
 
+    /**
+     * Stands for the application's scope, where the replies run: it outlives the ViewModels.
+     * Not the test's background scope, whose work advanceUntilIdle doesn't wait for.
+     */
+    private val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        applicationScope.cancel()
+        Dispatchers.resetMain()
+    }
 
     /** Wraps [FakeLlmProviderService] and keeps the history of every call. */
     private class RecordingLlmService(
@@ -61,9 +82,9 @@ class ActiveChatScreenViewModelTests {
     ) : LlmProviderService {
         val histories = mutableListOf<List<ChatMessage>>()
 
-        override suspend fun generateReply(history: List<ChatMessage>): String {
+        override suspend fun streamReply(history: List<ChatMessage>): Flow<String> {
             histories += history
-            return delegate.generateReply(history)
+            return delegate.streamReply(history)
         }
     }
 
@@ -73,13 +94,20 @@ class ActiveChatScreenViewModelTests {
         override val isOnline: Flow<Boolean> = this.online
     }
 
+    /** A streamer of [llm]'s replies into [messages], running in the [applicationScope]. */
+    private fun streamerOf(llm: LlmProviderService, messages: FakeMessageRepository) =
+        ReplyStreamer(llm, messages, applicationScope)
+
     /** Creates the ViewModel and collects its state until the test ends, like the screen does. */
     private fun TestScope.viewModel(
         llm: LlmProviderService = FakeLlmProviderService(),
         chatRepository: ChatRepository = FakeChatRepository(emptyList()),
         connectivity: ConnectivityObserver = SwitchableConnectivity(),
     ): ActiveChatScreenViewModel {
-        val vm = ActiveChatScreenViewModel(chatRepository, FakeMessageRepository(), llm, connectivity, SavedStateHandle())
+        val messages = FakeMessageRepository()
+        val vm = ActiveChatScreenViewModel(
+            chatRepository, messages, streamerOf(llm, messages), connectivity, SavedStateHandle(),
+        )
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -299,7 +327,7 @@ class ActiveChatScreenViewModelTests {
         val vm = ActiveChatScreenViewModel(
             chatRepository = FakeChatRepository(listOf(savedChat)),
             messageRepository = messages,
-            llmService = llm,
+            replyStreamer = streamerOf(llm, messages),
             connectivityObserver = SwitchableConnectivity(),
             savedState = SavedStateHandle(),
             initialChatId = savedChat.id,
@@ -467,18 +495,150 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `revealedLengths grows step by step up to the whole length`() = runTest(dispatcher) {
-        assertEquals(listOf(2, 4, 5), revealedLengths(5).toList())
-        assertEquals(emptyList(), revealedLengths(0).toList())
+        assertEquals(listOf(2, 4, 5), revealedLengths(flowOf(5)).toList())
+        assertEquals(emptyList(), revealedLengths(flowOf(0)).toList())
     }
 
     @Test
     fun `revealedLengths of a long reply takes at most the maximum duration`() = runTest(dispatcher) {
         val start = testScheduler.currentTime
 
-        val lengths = revealedLengths(10_000).toList()
+        val lengths = revealedLengths(flowOf(10_000)).toList()
 
         assertEquals(10_000, lengths.last())
         val elapsed = testScheduler.currentTime - start
-        assertTrue(elapsed <= ActiveChatScreenViewModel.REVEAL_MAX_DURATION.inWholeMilliseconds)
+        assertTrue(elapsed <= REVEAL_MAX_DURATION.inWholeMilliseconds)
+    }
+
+    @Test
+    fun `revealedLengths follows a reply that grows, never past what arrived`() = runTest(dispatcher) {
+        val arrived = flow {
+            emit(10)
+            delay(1000)
+            emit(30)
+        }
+
+        val lengths = revealedLengths(arrived).toList()
+
+        assertEquals(30, lengths.last())
+        assertEquals(lengths.sorted(), lengths)
+        assertTrue(10 in lengths) // Caught up with the first piece before the second arrived
+    }
+
+    @Test
+    fun `revealedLengths starts after the part already visible`() = runTest(dispatcher) {
+        val lengths = revealedLengths(flowOf(8), initiallyVisible = 5).toList()
+
+        assertEquals(listOf(7, 8), lengths)
+    }
+
+    //------------------------------------------ Streaming ------------------------------------------//
+
+    @Test
+    fun `while the reply arrives, the screen shows only the part revealed so far`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val streamed = mutableListOf<ActiveChatScreenState>()
+        backgroundScope.launch {
+            vm.state.collect { state -> if (state.streamingMessageId != null) streamed += state }
+        }
+
+        vm.type("Hello")
+        advanceUntilIdle()
+
+        val whole = vm.current.messages.last().text
+        assertTrue(streamed.isNotEmpty())
+        // The message on screen (the one copied) is only what is shown, never the whole saved reply
+        val shown = streamed.map { state -> state.messages.single { it.id == state.streamingMessageId }.text }
+        assertTrue(shown.first().length < whole.length)
+        assertTrue(shown.all { whole.startsWith(it) })
+        assertNull(vm.current.streamingMessageId)
+    }
+
+    @Test
+    fun `a reply that breaks in the middle is deleted and can be asked again`() = runTest(dispatcher) {
+        val llm = FakeLlmProviderService().apply { nextFailureMidStream = RateLimitedException() }
+        val vm = viewModel(llm)
+
+        vm.type("Hello")
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertEquals(listOf(Author.USER), vm.current.messages.map { it.author })
+        assertNull(vm.current.streamingMessageId)
+
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Idle, vm.current.status)
+        assertEquals(listOf(Author.USER, Author.MENTOR), vm.current.messages.map { it.author })
+    }
+
+    @Test
+    fun `leaving the chat while the reply arrives still saves the whole reply`() = runTest(dispatcher) {
+        val llm = FakeLlmProviderService()
+        val messages = FakeMessageRepository()
+        val streamer = streamerOf(llm, messages)
+        val chatId = savedChat.id
+        val store = ViewModelStore()
+        val vm = ViewModelProvider.create(
+            store,
+            viewModelFactory {
+                initializer {
+                    ActiveChatScreenViewModel(
+                        chatRepository = FakeChatRepository(listOf(savedChat)),
+                        messageRepository = messages,
+                        replyStreamer = streamer,
+                        connectivityObserver = SwitchableConnectivity(),
+                        savedState = SavedStateHandle(),
+                        initialChatId = chatId,
+                    )
+                }
+            },
+        )[ActiveChatScreenViewModel::class]
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+        vm.type("Hello")
+        advanceTimeBy(2500) // The first pieces arrived (after 1500 ms), not the whole reply
+        assertTrue(vm.current.streamingMessageId != null)
+        assertTrue(streamer.runningReply(chatId) != null)
+
+        store.clear() // The user leaves the chat: the ViewModel is cleared
+        advanceUntilIdle()
+
+        val whole = FakeLlmProviderService().streamReply(vm.current.messages) // The fake's first reply
+            .toList().joinToString(separator = "")
+        assertEquals(listOf("Hello", whole), messages.messages(chatId).first().map { it.text })
+        assertNull(streamer.runningReply(chatId))
+    }
+
+    @Test
+    fun `opening the chat again while the reply arrives follows it to the end`() = runTest(dispatcher) {
+        val llm = FakeLlmProviderService()
+        val messages = FakeMessageRepository()
+        val streamer = streamerOf(llm, messages)
+        val chatId = savedChat.id
+        backgroundScope.launch { messages.add(chatId, Author.USER, "Saved question") }
+        advanceUntilIdle()
+        streamer.start(chatId) // Asked by a screen that is gone
+        advanceTimeBy(2500) // The first pieces arrived, not the whole reply
+
+        val vm = ActiveChatScreenViewModel(
+            chatRepository = FakeChatRepository(listOf(savedChat)),
+            messageRepository = messages,
+            replyStreamer = streamer,
+            connectivityObserver = SwitchableConnectivity(),
+            savedState = SavedStateHandle(),
+            initialChatId = chatId,
+        )
+        backgroundScope.launch { vm.state.collect {} }
+
+        assertEquals(ChatStatus.Waiting, vm.current.status)
+        assertFalse(vm.current.canSend)
+
+        advanceUntilIdle()
+
+        assertEquals(ChatStatus.Idle, vm.current.status)
+        assertEquals(listOf(Author.USER, Author.MENTOR), vm.current.messages.map { it.author })
+        assertEquals(messages.messages(chatId).first().last().text, vm.current.messages.last().text)
     }
 }

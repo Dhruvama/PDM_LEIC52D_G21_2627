@@ -32,9 +32,24 @@ internal const val GEMINI_CONNECT_TIMEOUT_MILLIS = 10_000L
 
 /**
  * How long a request may take, in each attempt, from sending it to receiving the whole response.
- * Long, because the model writes the whole reply before answering (longer with the Pro model).
+ * Used by the requests that are not streamed (e.g. the validation of the API key); the streamed
+ * replies have their own timeouts.
  */
 internal const val GEMINI_REQUEST_TIMEOUT_MILLIS = 60_000L
+
+/**
+ * How long a streamed request may take in all, from sending it to receiving the last piece of
+ * the reply (see [GeminiApi.postStream]). Longer than [GEMINI_REQUEST_TIMEOUT_MILLIS], since a
+ * long reply keeps arriving for a while; it only stops a stream that never ends.
+ */
+internal const val GEMINI_STREAM_REQUEST_TIMEOUT_MILLIS = 300_000L
+
+/**
+ * How long a streamed request may go without receiving anything (the first piece, or the next
+ * one) before it is considered failed. Long, because the model may think for a while before
+ * writing the first piece (longer with the Pro model).
+ */
+internal const val GEMINI_STREAM_SOCKET_TIMEOUT_MILLIS = 60_000L
 
 /**
  * Creates the HTTP client used to access Gemini. Meant to be shared by everything that talks to
@@ -45,8 +60,8 @@ internal const val GEMINI_REQUEST_TIMEOUT_MILLIS = 60_000L
  * - Retries ([HttpRequestRetry]): requests that fail with a transient error (5xx responses and
  * network errors) are retried up to [GEMINI_MAX_RETRIES] times, with an exponential delay between
  * attempts. 429 is not retried: Gemini's limits are per minute or per day, so a retry a few
- * seconds later would fail again. Timeouts are not retried either: a reply that took a whole
- * minute would most likely take as long again, and the user would wait minutes for an error.
+ * seconds later would fail again. Timeouts are not retried either: a request that took too long
+ * would most likely take as long again, and the user would wait minutes for an error.
  * - Timeouts ([HttpTimeout]): installed after the retries, so each attempt has its own timeout.
  *
  * The API key is not handled here: [GeminiApi] sends it on each request (see
@@ -70,7 +85,7 @@ fun createGeminiHttpClient(
  * [GEMINI_MAX_RETRIES] times, with an exponential delay between attempts.
  *
  * 429 is not retried: Gemini's limits are per minute or per day, so a retry a few seconds later
- * would fail again. Timeouts are not retried either: a reply that took a whole minute would most
+ * would fail again. Timeouts are not retried either: a request that took too long would most
  * likely take as long again, and the user would wait minutes for an error.
  */
 private fun HttpClientConfig<*>.installRetries(retryDelay: suspend (millis: Long) -> Unit) {

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Conversions between the domain and Gemini's JSON (no HTTP involved). */
 class GeminiDtosTests {
@@ -40,7 +40,7 @@ class GeminiDtosTests {
     }
 
     @Test
-    fun `the reply is the text of the first candidate, ignoring unknown fields`() {
+    fun `the text of a chunk is the text of the first candidate, ignoring unknown fields`() {
         val json = """
             { "candidates": [ { "content": { "role": "model",
                                              "parts": [ { "text": "A ViewModel " }, { "text": "holds state." } ] },
@@ -50,16 +50,26 @@ class GeminiDtosTests {
 
         val response = geminiJson.decodeFromString<GeminiResponse>(json)
 
-        assertEquals("A ViewModel holds state.", response.replyText())
+        assertEquals("A ViewModel holds state.", response.chunkText())
     }
 
     @Test
-    fun `a blocked request has no reply`() {
+    fun `the text of a chunk keeps blank text, and a chunk without text gives an empty string`() {
+        val blank = """{ "candidates": [ { "content": { "parts": [ { "text": "\n\n" } ] } } ] }"""
+        val last = """{ "candidates": [ { "finishReason": "STOP" } ] }"""
+
+        assertEquals("\n\n", geminiJson.decodeFromString<GeminiResponse>(blank).chunkText())
+        assertEquals("", geminiJson.decodeFromString<GeminiResponse>(last).chunkText())
+    }
+
+    @Test
+    fun `a blocked request has no text and tells why`() {
         val json = """{ "promptFeedback": { "blockReason": "SAFETY" } }"""
 
         val response = geminiJson.decodeFromString<GeminiResponse>(json)
 
-        assertNull(response.replyText())
+        assertEquals("", response.chunkText())
         assertEquals("SAFETY", response.promptFeedback?.blockReason)
+        assertTrue("blockReason=SAFETY" in response.noReplyReason())
     }
 }

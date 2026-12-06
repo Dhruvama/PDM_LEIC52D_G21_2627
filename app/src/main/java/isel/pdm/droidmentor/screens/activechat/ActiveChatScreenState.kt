@@ -40,7 +40,10 @@ sealed class ChatStatus {
  *
  * @property chatTitle Title of the current chat, shown in the top bar. `null` means a new chat
  * without a title; the screen then shows a "New chat" string.
- * @property messages Messages of the chat, in the order they are displayed.
+ * @property messages Messages of the chat, in the order they are displayed. The mentor's reply
+ * that is still being shown gradually has only the text already shown.
+ * @property streamingMessageId Id of the mentor's reply that is still being shown gradually (and
+ * may still be arriving), or `null` if there is none. It is always one of [messages].
  * @property inputText Text currently typed in the composer.
  * @property attachedImage Image attached in the composer and not yet sent, or `null` if there is none.
  * @property status What the chat is doing: idle, waiting for the mentor's reply, or failed.
@@ -56,6 +59,7 @@ sealed class ChatStatus {
 data class ActiveChatScreenState(
     val chatTitle: String? = null,
     val messages: List<ChatMessage> = emptyList(),
+    val streamingMessageId: Long? = null,
     val inputText: String = "",
     val attachedImage: Uri? = null,
     val status: ChatStatus = ChatStatus.Idle,

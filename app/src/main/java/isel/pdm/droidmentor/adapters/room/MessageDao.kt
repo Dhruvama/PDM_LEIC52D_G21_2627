@@ -44,6 +44,13 @@ abstract class MessageDao {
     ): Int
 
     /**
+     * Changes the text of the given message, whatever its chat and author. Its time is kept.
+     * @return The number of changed messages (0 or 1).
+     */
+    @Query("UPDATE messages SET text = :text WHERE id = :messageId")
+    abstract suspend fun setText(messageId: Long, text: String): Int
+
+    /**
      * Deletes the messages of the given chat that come after the given message.
      * @return The number of deleted messages.
      */
