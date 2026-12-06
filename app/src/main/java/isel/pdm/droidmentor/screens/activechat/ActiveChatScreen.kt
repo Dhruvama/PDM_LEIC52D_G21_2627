@@ -32,9 +32,9 @@ import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.screens.activechat.components.ChatInputComponent
 import isel.pdm.droidmentor.screens.activechat.components.ChatTopBarComponent
-import isel.pdm.droidmentor.screens.activechat.components.ErrorBannerComponent
 import isel.pdm.droidmentor.screens.activechat.components.MessageListComponent
-import isel.pdm.droidmentor.screens.activechat.components.OfflineBannerComponent
+import isel.pdm.droidmentor.ui.components.ErrorBanner
+import isel.pdm.droidmentor.ui.components.OfflineBanner
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.FailureReason
@@ -163,10 +163,10 @@ private fun ActiveChatScreenContent(
                 onSettingsClick = actions::onSettings,
             )
             if (state.isOffline) {
-                OfflineBannerComponent()
+                OfflineBanner()
             }
             if (state.status is ChatStatus.Failed) {
-                ErrorBannerComponent(
+                ErrorBanner(
                     message = failureText(state.status.reason),
                     onRetryClick = actions::onRetry,
                     onDismissClick = actions::onDismissError,

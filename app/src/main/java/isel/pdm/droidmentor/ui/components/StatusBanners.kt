@@ -1,4 +1,4 @@
-package isel.pdm.droidmentor.screens.activechat.components
+package isel.pdm.droidmentor.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,18 +28,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.ui.errors.failureMessage
 import isel.pdm.droidmentor.ui.theme.AppColors
+import isel.pdm.droidmentor.ui.theme.ColorPair
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
 import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
-import isel.pdm.droidmentor.ui.theme.ColorPair
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
+
+// The app's status banners, shared by every screen that has to tell the user it is offline or
+// that something failed (Active Chat, Settings). They only draw what they receive: which message
+// to show comes from the failure mapper (see isel.pdm.droidmentor.ui.errors.failureMessage).
 
 const val OFFLINE_BANNER_TAG = "offline_banner"
 const val ERROR_BANNER_TAG = "error_banner"
 const val ERROR_RETRY_BUTTON_TAG = "error_retry_button"
 const val ERROR_DISMISS_BUTTON_TAG = "error_dismiss_button"
+
+/** Opacity of the banners' background, so the screen's glow still shows a little behind them. */
+private const val BANNER_ALPHA = 0.92f
 
 /**
  * Background and content colors of a banner.
@@ -57,32 +66,33 @@ private val OfflineOnLight = BannerColors(container = Color(0xFF6B4E00), content
 private val ErrorOnDark = BannerColors(container = Color(0xFFF2B8B5), content = Color(0xFF601410))
 private val ErrorOnLight = BannerColors(container = Color(0xFFB3261E), content = Color.White)
 
-/** Colors of the [OfflineBannerComponent] for the current theme. */
+/** Colors of the [OfflineBanner] for the current theme. */
 @Composable
 private fun offlineBannerColors(): BannerColors =
     if (LocalAppColors.current.isLight) OfflineOnLight else OfflineOnDark
 
-/** Colors of the [ErrorBannerComponent] for the current theme. */
+/** Colors of the [ErrorBanner] for the current theme. */
 @Composable
 private fun errorBannerColors(): BannerColors =
     if (LocalAppColors.current.isLight) ErrorOnLight else ErrorOnDark
 
 /**
- * Full-width banner telling the user there is no connection: the chat can be read,
- * but new questions are paused until the device reconnects.
+ * Full-width banner telling the user there is no connection.
  *
  * @param modifier Modifier applied to the banner.
+ * @param message Text to show. Defaults to the Active Chat's message: the chat can be read, but
+ * new questions are paused until the device reconnects. Other screens pass their own.
  */
 @Composable
-fun OfflineBannerComponent(modifier: Modifier = Modifier) {
+fun OfflineBanner(
+    modifier: Modifier = Modifier,
+    message: String = stringResource(R.string.offline_banner_message),
+) {
     val colors = offlineBannerColors()
-    val containerColor = colors.container
-    val contentColor = colors.content
-
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(containerColor.copy(alpha = BANNER_ALPHA))
+            .background(colors.container.copy(alpha = BANNER_ALPHA))
             .padding(12.dp)
             .testTag(OFFLINE_BANNER_TAG),
         verticalAlignment = Alignment.CenterVertically,
@@ -90,31 +100,35 @@ fun OfflineBannerComponent(modifier: Modifier = Modifier) {
         Icon(
             imageVector = Icons.Default.Info,
             contentDescription = null,
-            tint = contentColor,
+            tint = colors.content,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = stringResource(R.string.offline_banner_message),
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = contentColor,
+            color = colors.content,
         )
     }
 }
 
 /**
- * Full-width banner showing an error, with a "Retry" button and a dismiss button.
+ * Full-width banner showing an error, with optional "Retry" and dismiss buttons.
  *
- * @param message Error text, already readable by the user. It is shown as is.
- * @param onRetryClick Called when the user taps "Retry".
- * @param onDismissClick Called when the user taps the dismiss button.
+ * Each button is only shown when its callback is given, so a screen with nothing to retry (or an
+ * error that cannot be dismissed) just leaves it out.
+ *
+ * @param message Error text, already readable by the user (normally from
+ * [failureMessage]). It is shown as is.
  * @param modifier Modifier applied to the banner.
+ * @param onRetryClick Called when the user taps "Retry", or `null` to hide the button.
+ * @param onDismissClick Called when the user taps the dismiss button, or `null` to hide it.
  */
 @Composable
-fun ErrorBannerComponent(
+fun ErrorBanner(
     message: String,
-    onRetryClick: () -> Unit,
-    onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryClick: (() -> Unit)? = null,
+    onDismissClick: (() -> Unit)? = null,
 ) {
     val colors = errorBannerColors()
     Row(
@@ -137,19 +151,19 @@ fun ErrorBannerComponent(
             color = colors.content,
             modifier = Modifier.weight(1f),
         )
-        ComponentRetryButton(onClick = onRetryClick)
-        ComponentDismissButton(onClick = onDismissClick)
+        if (onRetryClick != null) BannerRetryButton(onClick = onRetryClick)
+        if (onDismissClick != null) BannerDismissButton(onClick = onDismissClick)
     }
 }
 
 /**
- * "Retry" text button of the [ErrorBannerComponent].
+ * "Retry" text button of the [ErrorBanner].
  *
  * @param onClick Called when the user taps the button.
  * @param modifier Modifier applied to the button.
  */
 @Composable
-private fun ComponentRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BannerRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(
@@ -165,13 +179,13 @@ private fun ComponentRetryButton(onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 /**
- * Close icon button that dismisses the [ErrorBannerComponent].
+ * Close icon button that dismisses the [ErrorBanner].
  *
  * @param onClick Called when the user taps the button.
  * @param modifier Modifier applied to the button.
  */
 @Composable
-private fun ComponentDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BannerDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
         onClick = onClick,
         modifier = modifier.testTag(ERROR_DISMISS_BUTTON_TAG),
@@ -188,31 +202,31 @@ private fun ComponentDismissButton(onClick: () -> Unit, modifier: Modifier = Mod
 
 @Preview
 @Composable
-private fun OfflineBannerComponentDarkPreview() {
+private fun OfflineBannerDarkPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
-            OfflineBannerComponent()
+            OfflineBanner()
         }
     }
 }
 
 @Preview
 @Composable
-private fun OfflineBannerComponentLightPreview() {
+private fun OfflineBannerLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
-            OfflineBannerComponent()
+            OfflineBanner()
         }
     }
 }
 
 @Preview
 @Composable
-private fun ErrorBannerComponentDarkPreview() {
+private fun ErrorBannerDarkPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
-            ErrorBannerComponent(
-                message = previewErrorMessage,
+            ErrorBanner(
+                message = failureMessage(FailureReason.RATE_LIMITED),
                 onRetryClick = { },
                 onDismissClick = { },
             )
@@ -222,14 +236,41 @@ private fun ErrorBannerComponentDarkPreview() {
 
 @Preview
 @Composable
-private fun ErrorBannerComponentLightPreview() {
+private fun ErrorBannerLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
-            ErrorBannerComponent(
-                message = previewErrorMessage,
+            ErrorBanner(
+                message = failureMessage(FailureReason.RATE_LIMITED),
                 onRetryClick = { },
                 onDismissClick = { },
             )
+        }
+    }
+}
+
+// Without callbacks the banner has no buttons, and the message takes the whole width.
+@Preview
+@Composable
+private fun ErrorBannerWithoutButtonsPreview() {
+    DroidMentorTheme(colors = DefaultDarkColors) {
+        Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
+            ErrorBanner(message = failureMessage(FailureReason.INVALID_KEY))
+        }
+    }
+}
+
+// Every failure message, to check that none is too long for the banner.
+@Preview(heightDp = 700)
+@Composable
+private fun ErrorBannerAllReasonsPreview() {
+    DroidMentorTheme(colors = DefaultDarkColors) {
+        Column(
+            modifier = Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FailureReason.entries.forEach { reason ->
+                ErrorBanner(message = failureMessage(reason), onRetryClick = { }, onDismissClick = { })
+            }
         }
     }
 }
@@ -254,20 +295,20 @@ private fun StatusBannersYellowThemePreview() {
 // The buttons are drawn on the banner's color, as in the real banner.
 @Preview
 @Composable
-private fun ComponentRetryButtonPreview() {
+private fun BannerRetryButtonPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.background(errorBannerColors().container).padding(16.dp)) {
-            ComponentRetryButton(onClick = { })
+            BannerRetryButton(onClick = { })
         }
     }
 }
 
 @Preview
 @Composable
-private fun ComponentDismissButtonPreview() {
+private fun BannerDismissButtonPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.background(errorBannerColors().container).padding(16.dp)) {
-            ComponentDismissButton(onClick = { })
+            BannerDismissButton(onClick = { })
         }
     }
 }
@@ -280,16 +321,14 @@ private fun StatusBannersPreviewContent() {
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        OfflineBannerComponent()
-        ErrorBannerComponent(
-            message = previewErrorMessage,
+        OfflineBanner()
+        ErrorBanner(
+            message = failureMessage(FailureReason.RATE_LIMITED),
             onRetryClick = { },
             onDismissClick = { },
         )
     }
 }
-
-private const val previewErrorMessage = "Too many requests (429). Try again in a moment."
 
 private val previewRedTheme = AppColors(
     top = ColorPair(Color(0xFFE53935)),

@@ -20,6 +20,7 @@ import java.io.IOException
 import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.buildLogTag
+import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryActivity
 import isel.pdm.droidmentor.screens.settings.SettingsActivity
 import isel.pdm.droidmentor.UserTheme
@@ -64,6 +65,10 @@ class ActiveChatActivity : ComponentActivity() {
             viewModel.onPhotoTaken(saved)
         }
 
+    /** Remembers this chat as the last active one, and forgets it when the user leaves. */
+    private val session: ActiveChatSession
+        get() = (application as DependenciesContainer).activeChatSession
+
     companion object {
         private const val EXTRA_ASSEMBLE_LOGO = "assembleLogo"
         private const val EXTRA_CHAT_ID = "chatId"
@@ -102,7 +107,11 @@ class ActiveChatActivity : ComponentActivity() {
                 ActiveChatScreen(
                     viewModel = viewModel,
                     assembleLogo = assembleLogo,
-                    onTitle = { TitleActivity.navigateFrom(this@ActiveChatActivity) },
+                    onTitle = {
+                        // Leaving the chat on purpose: the next launch starts on the Title
+                        session.leave()
+                        TitleActivity.navigateFrom(this@ActiveChatActivity)
+                    },
                     onHistory = { ChatHistoryActivity.navigateFrom(this@ActiveChatActivity) },
                     onSettings = { SettingsActivity.navigateFrom(this@ActiveChatActivity) },
                     onAttach = ::openGallery,
@@ -147,7 +156,22 @@ class ActiveChatActivity : ComponentActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Remembers the chat on screen as the last active one. Done on every start, not only on
+     * creation, so that coming back to this chat from another one (e.g. through the History)
+     * makes it the remembered one again.
+     */
+    override fun onStart() {
+        super.onStart()
+        session.enter(chatId)
+    }
+
+    /**
+     * Called when the chat is closed by the user (e.g. the back button), never on rotation or
+     * when the system kills the process. The user left the chat, so it is forgotten.
+     */
     override fun finish() {
+        session.leave()
         super.finish()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             // Before API 34 there is no overrideActivityTransition, so the closing fade is set here.

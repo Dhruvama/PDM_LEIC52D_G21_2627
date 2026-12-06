@@ -18,6 +18,8 @@ import isel.pdm.droidmentor.ui.theme.AppColors
  * - [onPresetSelect]: the user picked a ready-made theme (it is saved right away).
  * - [onUseSystemColors]: the user went back to the system colors.
  * - [onGetApiKey]: the user wants to create a Gemini API key.
+ * - [onMentorSettingsChange]: the user changed a mentor setting or the API key (saved at once).
+ * - [onCheckApiKey]: the user wants the API key checked with Gemini now (e.g. to try again).
  * - [onBack]: the user tapped the back button.
  */
 interface SettingsActions {
@@ -29,5 +31,6 @@ interface SettingsActions {
     fun onUseSystemColors()
     fun onGetApiKey()
     fun onMentorSettingsChange(settings: MentorSettings)
+    fun onCheckApiKey()
     fun onBack()
 }

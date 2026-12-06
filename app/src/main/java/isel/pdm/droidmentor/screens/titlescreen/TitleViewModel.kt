@@ -21,9 +21,22 @@ sealed interface StartupDestination {
     data object StayOnTitle : StartupDestination
 }
 
+/**
+ * ViewModel of the Title screen: decides where the app starts.
+ *
+ * When the app is launched, it reopens the last active chat (see [SessionRepository]) if it still
+ * exists; otherwise it stays on the Title screen. When the user comes back to the Title from
+ * inside the app, nothing is restored ([restoreSession] `false`): they chose to be here.
+ *
+ * @param sessionRepository Where the last active chat is stored.
+ * @param chatRepository Used to check that the last active chat still exists.
+ * @param restoreSession Whether to try to reopen the last active chat. `true` only when the app
+ * is launched (e.g. from the launcher icon).
+ */
 class TitleViewModel(
     private val sessionRepository: SessionRepository,
-    private val chatRepository: ChatRepository
+    private val chatRepository: ChatRepository,
+    private val restoreSession: Boolean = true,
 ) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
@@ -37,8 +50,18 @@ class TitleViewModel(
         decideStartupRoute()
     }
 
+    /**
+     * Emits the startup [destination]: the last active chat if [restoreSession] and it still
+     * exists, the Title screen otherwise. A remembered chat that no longer exists is forgotten.
+     * Any error reading them also ends on the Title screen.
+     */
     private fun decideStartupRoute() {
         viewModelScope.launch {
+            if (!restoreSession) {
+                Log.v(logTag, "Opened from inside the app: nothing to restore")
+                _destination.emit(StartupDestination.StayOnTitle)
+                return@launch
+            }
             try {
                 // 1. Lemos o DataStore para ver se o utilizador tinha uma conversa ativa
                 val savedChatId = sessionRepository.activeChatId.first()
@@ -71,11 +94,16 @@ class TitleViewModel(
     }
 
     companion object {
-        fun factory(dependencies: DependenciesContainer) = viewModelFactory {
+        /**
+         * Factory that gives the ViewModel the session and the chats.
+         * @param restoreSession Whether to reopen the last active chat (see [TitleViewModel]).
+         */
+        fun factory(dependencies: DependenciesContainer, restoreSession: Boolean = true) = viewModelFactory {
             initializer {
                 TitleViewModel(
                     sessionRepository = dependencies.sessionRepository,
-                    chatRepository = dependencies.chatRepository
+                    chatRepository = dependencies.chatRepository,
+                    restoreSession = restoreSession,
                 )
             }
         }

@@ -181,4 +181,11 @@
     <string name="settings_gemini_key_hint">Cola aqui a tua API key</string>
     <string name="settings_key_show">Mostrar</string>
     <string name="settings_key_hide">Ocultar</string>
+
+    <!-- Settings: API key validation -->
+    <string name="key_validation_checking">A verificar a chave com o Gemini…</string>
+    <string name="key_validation_valid">Chave aceite pelo Gemini.</string>
+    <string name="key_validation_check">Verificar chave</string>
+    <string name="key_validation_failure_invalid_key">O Gemini rejeitou esta chave. Confirma que a copiaste inteira.</string>
+    <string name="key_validation_failure_no_connection">Não foi possível contactar o Gemini para verificar a chave. Verifica a tua ligação.</string>
 </resources>

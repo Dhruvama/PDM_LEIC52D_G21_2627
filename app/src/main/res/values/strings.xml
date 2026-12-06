@@ -186,4 +186,12 @@
     <string name="settings_gemini_key_hint">Paste your API key here</string>
     <string name="settings_key_show">Show</string>
     <string name="settings_key_hide">Hide</string>
+
+    <!-- Settings: API key validation -->
+    <string name="key_validation_checking">Checking the key with Gemini…</string>
+    <string name="key_validation_valid">Key accepted by Gemini.</string>
+    <string name="key_validation_check">Check key</string>
+    <string name="key_validation_failure_invalid_key">Gemini rejected this key. Make sure you copied it whole.</string>
+    <!-- tem de ter o "\" para não dar erro -->
+    <string name="key_validation_failure_no_connection">Couldn\'t reach Gemini to check the key. Check your connection.</string>
 </resources>

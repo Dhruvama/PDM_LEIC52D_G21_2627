@@ -1,5 +1,6 @@
 package isel.pdm.droidmentor.screens.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -8,10 +9,16 @@ import isel.pdm.droidmentor.DroidMentorApplication
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
+import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
+import isel.pdm.droidmentor.domain.chat.RemoteServiceException
+import isel.pdm.droidmentor.domain.settings.ApiKeyRules
 import isel.pdm.droidmentor.domain.settings.MentorSettings
+import isel.pdm.droidmentor.ui.errors.toFailureReason
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -36,11 +44,17 @@ import kotlin.time.Duration.Companion.seconds
  *
  * The API key is stored apart from the other mentor settings (see [CredentialsRepository]), and
  * joined to them here so the screen sees a single [MentorSettings].
+ *
+ * Whenever the user types a new key, it is checked with Gemini by [apiKeyValidator], once they
+ * stop typing for [KEY_CHECK_DEBOUNCE]; the result is shown as [SettingsScreenState.apiKeyStatus].
+ * The user can also check the key again ([checkApiKey]), e.g. after reconnecting. A key is
+ * saved even if the check fails: it may only have failed because the device was offline.
  */
 class SettingsViewModel(
     private val colorsRepository: AppColorsRepository,
     private val mentorSettingsRepository: MentorSettingsRepository,
-    private val credentialsRepository: CredentialsRepository
+    private val credentialsRepository: CredentialsRepository,
+    private val apiKeyValidator: ApiKeyValidator,
 ) : ViewModel() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
@@ -54,15 +68,27 @@ class SettingsViewModel(
      * shows [draftColors] and these link flags instead of the saved values.
      * @property topLinked Whether the top accent and glow are linked, while editing.
      * @property bottomLinked Whether the bottom accent and glow are linked, while editing.
+     * @property keyCheck The last check of the API key, or `null` if none was made.
      */
     private data class LocalSettingsState(
         val draftColors: AppColors? = null,
         val isEditingColors: Boolean = false, // True if the user is actively changing colors
         val topLinked: Boolean = true,
-        val bottomLinked: Boolean = true
+        val bottomLinked: Boolean = true,
+        val keyCheck: KeyCheck? = null,
     )
 
+    /**
+     * A check of the API key with Gemini.
+     * @property key The key that was (or is being) checked.
+     * @property status How the check went.
+     */
+    private data class KeyCheck(val key: String, val status: ApiKeyStatus)
+
     private val _local = MutableStateFlow(LocalSettingsState())
+
+    /** The check of the API key in progress, if any. A newer check cancels it. */
+    private var keyCheckJob: Job? = null
 
     /**
      * What the screen shows: the local state (draft colors, linking) combined with the saved
@@ -125,12 +151,29 @@ class SettingsViewModel(
     /**
      * Saves [newSettings] at once. The API key goes to [CredentialsRepository]; a blank key
      * removes the saved one.
+     *
+     * If the key changed, it is checked with Gemini once the user stops typing for
+     * [KEY_CHECK_DEBOUNCE] (see [checkApiKey]); changing only other settings (e.g. the model)
+     * keeps the last result.
      */
     fun updateMentorSettings(newSettings: MentorSettings) {
         viewModelScope.launch {
             mentorSettingsRepository.saveSettings(newSettings)
             saveOrClearApiKey(newSettings.apiKey)
         }
+        val key = newSettings.apiKey
+        if (key != (_local.value.keyCheck?.key ?: state.value.mentor.apiKey)) {
+            startKeyCheck(key, wait = KEY_CHECK_DEBOUNCE)
+        }
+    }
+
+    /**
+     * Checks the API key on screen with Gemini right away, replacing any check in progress.
+     * Used when the user asks for it, e.g. to try again after a failure.
+     * Ignored when there is no key.
+     */
+    fun checkApiKey() {
+        startKeyCheck(_local.value.keyCheck?.key ?: state.value.mentor.apiKey, wait = Duration.ZERO)
     }
 
     //-----------------------------------------------------------------------------------------------------------------------//
@@ -162,6 +205,35 @@ class SettingsViewModel(
         else credentialsRepository.saveApiKey(apiKey)
     }
 
+    /**
+     * Checks [key] with Gemini after waiting [wait], replacing any check in progress (so only the
+     * result for the last key typed is shown). Shows [ApiKeyStatus.Checking] meanwhile, then
+     * [ApiKeyStatus.Valid] or [ApiKeyStatus.Failed]. A blank key is not checked: the status
+     * goes back to [ApiKeyStatus.NotChecked].
+     *
+     * Runs in `viewModelScope`, so it is canceled if the user leaves the Settings.
+     */
+    private fun startKeyCheck(key: String, wait: Duration) {
+        keyCheckJob?.cancel()
+        if (!ApiKeyRules.isNotEmpty(key)) {
+            _local.update { it.copy(keyCheck = null) }
+            return
+        }
+        _local.update { it.copy(keyCheck = KeyCheck(key, ApiKeyStatus.Checking)) }
+        keyCheckJob = viewModelScope.launch {
+            delay(wait)
+            val status = try {
+                apiKeyValidator.validate(key)
+                ApiKeyStatus.Valid
+            } catch (e: RemoteServiceException) {
+                // The exception never carries the key, so it can be logged
+                Log.w(logTag, "API key check failed", e)
+                ApiKeyStatus.Failed(e.toFailureReason())
+            }
+            _local.update { it.copy(keyCheck = KeyCheck(key, status)) }
+        }
+    }
+
     //------------------------------------------ State -------------------------------------------//
     /**
      * The screen state for this [local] state and these saved values. [savedKey] is joined to
@@ -181,6 +253,7 @@ class SettingsViewModel(
             bottomLinked = if (local.isEditingColors) local.bottomLinked else colors?.bottom.isLinked(),
             loaded = true,
             mentor = savedMentor.copy(apiKey = savedKey.orEmpty()),
+            apiKeyStatus = local.keyCheck?.status ?: ApiKeyStatus.NotChecked,
         )
     }
 
@@ -195,13 +268,23 @@ class SettingsViewModel(
          */
         val STOP_TIMEOUT: Duration = 5.seconds
 
-        /** Factory that gives the ViewModel the app's colors, mentor settings and credentials repositories. */
+        /**
+         * How long the user must stop typing the API key before it is checked, so that Gemini
+         * is not asked once per character.
+         */
+        val KEY_CHECK_DEBOUNCE: Duration = 800.milliseconds
+
+        /**
+         * Factory that gives the ViewModel the app's colors, mentor settings and credentials
+         * repositories, and the API key validator.
+         */
         fun factory(app: DroidMentorApplication) = viewModelFactory {
             initializer {
                 SettingsViewModel(
                     colorsRepository = app.appColorsRepository,
                     mentorSettingsRepository = app.mentorSettingsRepository,
-                    credentialsRepository = app.credentialsRepository
+                    credentialsRepository = app.credentialsRepository,
+                    apiKeyValidator = app.apiKeyValidator,
                 )
             }
         }

@@ -8,6 +8,7 @@ import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
+import isel.pdm.droidmentor.navigation.ActiveChatSession
 
 /**
  * The application's dependencies, shared by every screen.
@@ -30,6 +31,12 @@ interface DependenciesContainer {
 
     /** The repository's session*/
     val sessionRepository: SessionRepository
+
+    /**
+     * Remembers or forgets the last active chat as the user enters and leaves the Active Chat
+     * (see [ActiveChatSession]).
+     */
+    val activeChatSession: ActiveChatSession
 
     /** The repository's credentials*/
     val credentialsRepository: CredentialsRepository

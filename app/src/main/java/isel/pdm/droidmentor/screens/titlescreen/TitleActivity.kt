@@ -20,15 +20,38 @@ import kotlinx.coroutines.launch
 
 private const val LOG_TAG = "DroidMentor.TitleActivity"
 
+/**
+ * Hosts the Title screen, the app's entry point. When launched, it first asks [TitleViewModel]
+ * where to start, and jumps straight to the last active chat if there is one.
+ */
 class TitleActivity : ComponentActivity() {
 
     private val viewModel: TitleViewModel by viewModels {
-        TitleViewModel.factory(application as DroidMentorApplication)
+        TitleViewModel.factory(
+            dependencies = application as DroidMentorApplication,
+            // Missing from the launcher's intent, so the session is only restored on launch
+            restoreSession = intent.getBooleanExtra(EXTRA_RESTORE_SESSION, true),
+        )
     }
 
     companion object {
+        /** Intent extra: whether to reopen the last active chat. Absent (= `true`) on launch. */
+        private const val EXTRA_RESTORE_SESSION = "restoreSession"
+
+        /**
+         * Navigates back to the Title screen from inside the app. Never reopens the last active
+         * chat: the user chose to come here.
+         *
+         * If a Title screen is already in the back stack, it is brought back and every screen
+         * above it is closed, so going Title → Chat → Title doesn't pile up screens.
+         *
+         * @param origin the activity that is currently showing, used to start this one.
+         */
         fun navigateFrom(origin: ComponentActivity) {
-            origin.startActivity(Intent(origin, TitleActivity::class.java))
+            val msg = Intent(origin, TitleActivity::class.java)
+                .putExtra(EXTRA_RESTORE_SESSION, false)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            origin.startActivity(msg)
         }
     }
 
@@ -47,7 +70,7 @@ class TitleActivity : ComponentActivity() {
                             ActiveChatActivity.navigateFrom(
                                 origin = this@TitleActivity,
                                 assembleLogo = false,
-                                // TODO: passar o ID da conversa via Intent
+                                chatId = destination.chatId,
                             )
                             finish() // Remove o Title da stack
                         }

@@ -67,6 +67,7 @@ fun SettingsScreen(
             override fun onGetApiKey() = onGetApiKey.invoke()
             override fun onBack() = onBack.invoke()
             override fun onMentorSettingsChange(settings: MentorSettings) = viewModel.updateMentorSettings(settings)
+            override fun onCheckApiKey() = viewModel.checkApiKey()
         }
     }
 
@@ -146,6 +147,8 @@ private fun SettingsScreenContent(
                             mentor = mentor,
                             onMentorSettingsChange = actions::onMentorSettingsChange,
                             onGetApiKey = actions::onGetApiKey,
+                            keyStatus = state.apiKeyStatus,
+                            onCheckKey = actions::onCheckApiKey,
                             modifier = content,
                         )
                         MentorComponent(
