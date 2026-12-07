@@ -29,13 +29,8 @@ import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.adapters.datastore.settingsDataStore
+import isel.pdm.droidmentor.domain.settings.toSystemInstruction
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
-
-/** Temporary persona, until Dhruva's function builds it from the mentor settings. */
-private const val PLACEHOLDER_SYSTEM_INSTRUCTION =
-    "You are a senior Android developer mentoring a student. Answer about Kotlin, " +
-        "Jetpack Compose and Android architecture, clearly and with short code examples when useful. " +
-        "Answer in the language the student writes in."
 
 /** Name of the database file, in the app's private storage. */
 private const val DATABASE_NAME = "droidmentor.db"
@@ -82,8 +77,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
             api = geminiApi,
             // TODO: from the SettingsRepository / ApiKeyRepository (Paulo)
             settings = { MentorSettings(apiKey = BuildConfig.GEMINI_API_KEY) },
-            // TODO: the persona function published by Dhruva
-            systemInstruction = { PLACEHOLDER_SYSTEM_INSTRUCTION },
+            systemInstruction = { it.toSystemInstruction() },
         )
     }
 
