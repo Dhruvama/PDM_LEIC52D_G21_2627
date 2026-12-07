@@ -118,7 +118,7 @@ class RoomChatRepositoryTest {
         assertEquals(listOf(newer, older), sut.chats.first().map { it.id })
 
         time = 50
-        messages.rewrite(older, message, "q edited")
+        messages.rewrite(older, message, "q edited", null)
         assertEquals(listOf(older, newer), sut.chats.first().map { it.id })
     }
 

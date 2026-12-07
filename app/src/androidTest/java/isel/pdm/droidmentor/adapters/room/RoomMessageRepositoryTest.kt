@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -155,7 +156,7 @@ class RoomMessageRepositoryTest {
         sut.add(chatId, Author.USER, "q3")
 
         // Act
-        val rewritten = sut.rewrite(chatId, edited, "q2 edited")
+        val rewritten = sut.rewrite(chatId, edited, "q2 edited", image)
 
         // Assert
         assertTrue(rewritten)
@@ -168,6 +169,33 @@ class RoomMessageRepositoryTest {
     }
 
     @Test
+    fun rewrite_replaces_the_image_of_the_message() = runTest {
+        // Arrange
+        val chatId = createChat()
+        val edited = sut.add(chatId, Author.USER, "q", URI.create("content://images/old"))
+        val newImage = URI.create("content://images/new")
+
+        // Act
+        sut.rewrite(chatId, edited, "q", newImage)
+
+        // Assert
+        assertEquals(newImage, sut.messages(chatId).first().single().imageUri)
+    }
+
+    @Test
+    fun rewrite_without_an_image_removes_the_one_the_message_had() = runTest {
+        // Arrange
+        val chatId = createChat()
+        val edited = sut.add(chatId, Author.USER, "q", URI.create("content://images/old"))
+
+        // Act
+        sut.rewrite(chatId, edited, "q", null)
+
+        // Assert
+        assertNull(sut.messages(chatId).first().single().imageUri)
+    }
+
+    @Test
     fun rewrite_of_a_mentor_message_changes_nothing() = runTest {
         // Arrange
         val chatId = createChat()
@@ -176,7 +204,7 @@ class RoomMessageRepositoryTest {
         sut.add(chatId, Author.USER, "q2")
 
         // Act
-        val rewritten = sut.rewrite(chatId, reply, "changed")
+        val rewritten = sut.rewrite(chatId, reply, "changed", null)
 
         // Assert
         assertFalse(rewritten)
@@ -192,7 +220,7 @@ class RoomMessageRepositoryTest {
         sut.add(chatId, Author.USER, "q1")
 
         // Act
-        val rewritten = sut.rewrite(chatId, elsewhere, "changed")
+        val rewritten = sut.rewrite(chatId, elsewhere, "changed", null)
 
         // Assert
         assertFalse(rewritten)
@@ -212,7 +240,7 @@ class RoomMessageRepositoryTest {
         )
 
         // Act & Assert
-        assertUnrecoverable { sut.rewrite(chatId, edited, "changed") }
+        assertUnrecoverable { sut.rewrite(chatId, edited, "changed", null) }
         assertEquals(listOf("q1", "a1"), textsOf(chatId))
     }
 

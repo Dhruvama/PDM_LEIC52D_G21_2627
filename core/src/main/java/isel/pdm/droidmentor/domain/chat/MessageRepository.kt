@@ -31,16 +31,17 @@ interface MessageRepository {
     suspend fun add(chatId: Long, author: Author, text: String, imageUri: URI? = null): Long
 
     /**
-     * Replaces the text of the user message with the given [messageId] with [newText] and deletes
-     * every message after it in the chat with the given [chatId], all at once: either
-     * both happen or neither does. The message keeps its id, author and image.
-     * Used to rewrite the chat from an edited user message.
+     * Replaces the text and the image of the user message with the given [messageId] with
+     * [newText] and [newImageUri], and deletes every message after it in the chat with the given
+     * [chatId], all at once: either both happen or neither does. The message keeps its id and
+     * author. Used to rewrite the chat from an edited user message.
      *
+     * @param newImageUri The image attached to the edited message, or `null` to remove it.
      * @return `true` if the message was rewritten; `false`, with nothing changed, if it does not
      * exist in that chat or was not written by [Author.USER].
      * @throws PersistenceException If the chat cannot be rewritten; nothing is changed.
      */
-    suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean
+    suspend fun rewrite(chatId: Long, messageId: Long, newText: String, newImageUri: URI?): Boolean
 
     /**
      * Deletes the message with the given [messageId] and every message after it in the chat

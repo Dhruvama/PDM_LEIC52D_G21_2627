@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import isel.pdm.droidmentor.domain.chat.Author
 import kotlinx.coroutines.flow.Flow
+import java.net.URI
 
 /**
  * Data access object for the messages of the saved chats. The messages of a chat are sorted by id,
@@ -26,20 +27,22 @@ abstract class MessageDao {
     abstract suspend fun insert(message: Message): Long
 
     /**
-     * Changes the text of the given message, if it is in the given chat and was written by [author].
+     * Changes the text and the image of the given message, if it is in the given chat and was
+     * written by [author].
      * @return The number of changed messages (0 or 1).
      */
     @Query(
         """
-        UPDATE messages SET text = :newText, sent_at = :sentAt
+        UPDATE messages SET text = :newText, image_uri = :newImageUri, sent_at = :sentAt
         WHERE id = :messageId AND chat_id = :chatId AND author = :author
         """
     )
-    protected abstract suspend fun updateText(
+    protected abstract suspend fun updateContent(
         chatId: Long,
         messageId: Long,
         author: Author,
         newText: String,
+        newImageUri: URI?,
         sentAt: Long,
     ): Int
 
@@ -58,7 +61,9 @@ abstract class MessageDao {
     protected abstract suspend fun deleteAfter(chatId: Long, messageId: Long): Int
 
     /**
-     * Changes the text of the given user message and deletes every message after it, atomically.
+     * Changes the text and the image of the given user message and deletes every message after
+     * it, atomically.
+     * @param newImageUri The image of the edited message, or `null` if it has none.
      * @param sentAt When the message was sent again, in milliseconds since the epoch.
      * @return Whether the message was rewritten (false, with nothing changed, if it is not in the
      * given chat or was not written by the user).
@@ -68,9 +73,10 @@ abstract class MessageDao {
         chatId: Long,
         messageId: Long,
         newText: String,
+        newImageUri: URI?,
         sentAt: Long,
     ): Boolean {
-        if (updateText(chatId, messageId, Author.USER, newText, sentAt) == 0) return false
+        if (updateContent(chatId, messageId, Author.USER, newText, newImageUri, sentAt) == 0) return false
         deleteAfter(chatId, messageId)
         return true
     }

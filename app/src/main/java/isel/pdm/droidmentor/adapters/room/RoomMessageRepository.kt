@@ -49,9 +49,14 @@ class RoomMessageRepository(
         )
     }
 
-    override suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean =
+    override suspend fun rewrite(
+        chatId: Long,
+        messageId: Long,
+        newText: String,
+        newImageUri: URI?,
+    ): Boolean =
         translatingErrors(errorMessage = "Failed to rewrite message") {
-            dao.rewrite(chatId, messageId, newText, sentAt = now())
+            dao.rewrite(chatId, messageId, newText, newImageUri, sentAt = now())
         }
 
     override suspend fun deleteFrom(chatId: Long, messageId: Long) {

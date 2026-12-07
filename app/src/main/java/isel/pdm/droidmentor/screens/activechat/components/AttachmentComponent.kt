@@ -17,17 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.ui.components.AsyncImage
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
 import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
+import java.net.URI
 
 const val ATTACHMENT_PREVIEW_TAG = "attachment_preview"
 const val REMOVE_ATTACHMENT_BUTTON_TAG = "remove_attachment_button"
@@ -36,7 +37,7 @@ const val REMOVE_ATTACHMENT_BUTTON_TAG = "remove_attachment_button"
  * Thumbnail of the image attached in the composer and not yet sent,
  * with a small button on its top-end corner to remove it.
  *
- * @param imageUri The attached image. Not loaded yet: a placeholder is shown for now.
+ * @param imageUri The attached image.
  * @param onRemoveClick Called when the user taps the remove button.
  * @param modifier Modifier applied to the preview.
  */
@@ -61,27 +62,20 @@ fun AttachmentComponent(
 }
 
 /**
- * The 72.dp square thumbnail. For now a placeholder with the attach icon.
+ * The 72.dp square thumbnail of the attached image, loaded in the background.
  */
 @Composable
 private fun ComponentThumbnail(imageUri: Uri, modifier: Modifier = Modifier) {
-    // TODO: load imageUri with Coil (image step)
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(14.dp)
-    Box(
+    AsyncImage(
+        uri = URI.create(imageUri.toString()),
+        contentDescription = null,
         modifier = modifier
             .size(72.dp)
             .clip(shape)
-            .background(colors.surface)
             .border(1.dp, colors.borderSubtle, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_attach_file),
-            contentDescription = null,
-            tint = colors.textSecondary,
-        )
-    }
+    )
 }
 
 /**

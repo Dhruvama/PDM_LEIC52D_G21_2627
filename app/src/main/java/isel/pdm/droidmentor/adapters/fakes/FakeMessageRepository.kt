@@ -78,10 +78,16 @@ class FakeMessageRepository(
      * @param chatId Id of the chat to edit.
      * @param messageId Id of the user message to edit.
      * @param newText New text of the message.
+     * @param newImageUri New image of the message, or `null` to remove it.
      * @return `true` if the message was edited; `false`, with nothing changed, if it is not in
      * that chat or was not written by [Author.USER].
      */
-    override suspend fun rewrite(chatId: Long, messageId: Long, newText: String): Boolean {
+    override suspend fun rewrite(
+        chatId: Long,
+        messageId: Long,
+        newText: String,
+        newImageUri: URI?,
+    ): Boolean {
         delay(100.milliseconds) // Simulate writing to the database
         val chats = saved.value
         val messages = chats[chatId].orEmpty()
@@ -89,7 +95,7 @@ class FakeMessageRepository(
         if (position == -1 || messages[position].author != Author.USER) return false
 
         // A single assignment, so the edit and the deletion are seen together, as in a transaction
-        val edited = messages[position].copy(text = newText)
+        val edited = messages[position].copy(text = newText, imageUri = newImageUri)
         saved.value = chats + (chatId to messages.take(position) + edited)
         return true
     }
