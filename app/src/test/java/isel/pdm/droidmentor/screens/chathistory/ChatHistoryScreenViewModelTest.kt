@@ -14,10 +14,13 @@ import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.SEARCH_QUERY_KEY
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.STOP_TIMEOUT
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -31,6 +34,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,6 +60,15 @@ class ChatHistoryScreenViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    /**
+     * Stands for the application's scope, where the final deletions run: it outlives the view
+     * models. Unconfined, like the Main dispatcher, so a deletion reflects each step at once.
+     */
+    private val applicationScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher)
+
+    @After
+    fun tearDown() = applicationScope.cancel()
+
     private val repository = ControlledChatRepository(SAMPLE_CHATS)
 
     /**
@@ -76,7 +89,7 @@ class ChatHistoryScreenViewModelTest {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         chatRepo: ChatRepository = repository,
     ): ChatHistoryScreenViewModel {
-        val viewModel = ChatHistoryScreenViewModel(chatRepo, savedStateHandle)
+        val viewModel = ChatHistoryScreenViewModel(chatRepo, savedStateHandle, applicationScope)
         collectStates(viewModel)
         return viewModel
     }
@@ -103,7 +116,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `viewmodel is loading until the state is collected`() = runTest {
         // Act
-        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle())
+        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
 
         // Assert
         assertEquals(ChatHistoryScreenState.Loading, viewModel.state.value)
@@ -162,7 +175,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `chats are only observed while the state is collected`() = runTest {
         // Arrange
-        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle())
+        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
         assertEquals(0, repository.observers)
 
         // Act & Assert - The UI starts collecting
@@ -179,7 +192,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `chats observation survives short interruptions`() = runTest {
         // Arrange
-        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle())
+        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
         val collector = collectStates(viewModel)
 
         // Act - The UI stops collecting and resumes shortly after (e.g. rotation)
@@ -199,7 +212,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `restarting the observation is not taken for a retry`() = runTest {
         // Arrange - The UI goes away for longer than the stop timeout
-        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle())
+        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
         val collector = collectStates(viewModel)
         collector.cancel()
         advanceTimeBy(STOP_TIMEOUT + 1.milliseconds)
@@ -605,7 +618,7 @@ class ChatHistoryScreenViewModelTest {
     @Test
     fun `deletion completes while the ui is away`() = runTest {
         // Arrange
-        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle())
+        val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
         val collector = collectStates(viewModel)
         viewModel.onDeleteChat(VIEW_MODELS)
         viewModel.onUndoExpired()
@@ -627,7 +640,7 @@ class ChatHistoryScreenViewModelTest {
         // Arrange
         val store = ViewModelStore()
         val factory = viewModelFactory {
-            initializer { ChatHistoryScreenViewModel(repository, SavedStateHandle()) }
+            initializer { ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope) }
         }
         val viewModel = ViewModelProvider.create(store, factory)[ChatHistoryScreenViewModel::class]
         collectStates(viewModel)

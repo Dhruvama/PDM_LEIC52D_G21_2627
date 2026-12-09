@@ -25,6 +25,7 @@ import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.replies.ReplyStreamer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -80,6 +81,9 @@ class DroidMentorApplication : DependenciesContainer, Application() {
      * Deletes, in the background, the copies of the images that no saved message refers to
      * anymore (e.g. their messages were deleted or edited since the last time the app started).
      * If it fails, the copies are kept until the next start.
+     *
+     * Started undispatched, so that it runs at once, still in [onCreate], until the store's lock
+     * is taken: no image can be stored (e.g. sent by an Activity) before the cleanup is done.
      */
     private fun deleteUnreferencedImages() {
         // UNDISPATCHED so it runs immediately in onCreate (in case the appScope is changed)
@@ -117,6 +121,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
             // TODO: from the SettingsRepository / ApiKeyRepository (Paulo)
             settings = { MentorSettings(apiKey = BuildConfig.GEMINI_API_KEY) },
             systemInstruction = { it.toSystemInstruction() },
+            images = imageStore,
         )
     }
 
@@ -129,7 +134,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
      * Scope for work that must outlive the screens (e.g. a write asked by an Activity that is
      * closing). Lives as long as the process. A failed child doesn't cancel the others.
      */
-    private val applicationScope: CoroutineScope by lazy {
+    override val applicationScope: CoroutineScope by lazy {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     }
 

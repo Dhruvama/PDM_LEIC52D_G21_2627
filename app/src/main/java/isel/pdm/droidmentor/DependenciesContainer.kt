@@ -12,6 +12,7 @@ import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.replies.ReplyStreamer
 import isel.pdm.droidmentor.images.ImageLoader
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * The application's dependencies, shared by every screen.
@@ -64,4 +65,10 @@ interface DependenciesContainer {
 
     /** Loads the images shown on screen (e.g. the one attached in the composer). */
     val imageLoader: ImageLoader
+
+    /**
+     * Scope for work that must outlive the screens (e.g. a deletion asked by a screen that is
+     * closing). Lives as long as the process.
+     */
+    val applicationScope: CoroutineScope
 }

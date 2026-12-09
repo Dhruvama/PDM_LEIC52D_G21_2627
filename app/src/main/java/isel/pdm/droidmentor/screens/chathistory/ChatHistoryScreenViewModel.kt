@@ -17,7 +17,7 @@ import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenState.Error
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenState.Loaded
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenState.Loading
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,16 +94,19 @@ data class DeleteChatFailure(val chat: ChatSummary, val error: PersistenceExcept
  *
  * Deleting a chat only hides it at first, so it can be undone while the snackbar is showing. The
  * deletion becomes final in [onUndoExpired], when another chat is deleted, or when the view model
- * is cleared. Final deletions must complete regardless of the UI, so they are not cancelled when
- * it goes away.
+ * is cleared. Final deletions must complete regardless of the UI, so they run in the
+ * [applicationScope], which outlives the view model.
  *
  * @param repository The repository of the saved chats.
  * @param savedStateHandle The handle used to preserve the search query.
+ * @param applicationScope The scope where final deletions run (e.g. the application's). Unlike
+ * [viewModelScope], it is not cancelled when the view model is cleared.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatHistoryScreenViewModel(
     private val repository: ChatRepository,
     private val savedStateHandle: SavedStateHandle,
+    private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
     /**
@@ -275,16 +278,16 @@ class ChatHistoryScreenViewModel(
     /**
      * Makes the deletion of [undoableChat] final: it can no longer be undone. The chat stays
      * hidden while it is being deleted. If it cannot be deleted, it shows up again and the
-     * failure is published in [deleteFailure]. The deletion completes regardless of subsequent
-     * state transitions, even if the view model is cleared meanwhile.
+     * failure is published in [deleteFailure]. The deletion runs in the [applicationScope], so it
+     * completes even if the view model is cleared meanwhile (e.g. from [onCleared], when
+     * [viewModelScope] is already cancelled).
      */
     private fun commitDelete() {
         val chat = _undoableChat.value ?: return
         _undoableChat.value = null
         _deletingIds.update { it + chat.id }
 
-        // TODO() supervisor job
-        viewModelScope.launch(NonCancellable) {
+        applicationScope.launch {
             try {
                 repository.delete(chat.id)
             } catch (e: PersistenceException) {
@@ -328,7 +331,8 @@ class ChatHistoryScreenViewModel(
                 initializer {
                     ChatHistoryScreenViewModel(
                         dependencies.chatRepository,
-                        createSavedStateHandle()
+                        createSavedStateHandle(),
+                        dependencies.applicationScope,
                     )
                 }
             }
