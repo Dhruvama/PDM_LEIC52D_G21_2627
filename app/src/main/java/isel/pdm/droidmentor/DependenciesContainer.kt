@@ -4,12 +4,14 @@ import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
+import isel.pdm.droidmentor.domain.chat.images.ImageStore
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.replies.ReplyStreamer
+import isel.pdm.droidmentor.images.ImageLoader
 
 /**
  * The application's dependencies, shared by every screen.
@@ -53,4 +55,13 @@ interface DependenciesContainer {
 
     /** The validator that tests Gemini API Keys. */
     val apiKeyValidator: ApiKeyValidator
+
+    /**
+     * Keeps the local copies of the images attached to messages, so that they can still be read
+     * once the access to the gallery's image expires.
+     */
+    val imageStore: ImageStore
+
+    /** Loads the images shown on screen (e.g. the one attached in the composer). */
+    val imageLoader: ImageLoader
 }

@@ -14,6 +14,8 @@ import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.domain.chat.images.ImageStore
+import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
@@ -82,6 +84,11 @@ private const val TITLE_MAX_LENGTH = 30
  *
  * The photo the camera app is taking is kept in [savedState], so it is still attached if the
  * system kills the app while the camera is open (see [onCameraOpened]).
+ *
+ * The attached image is copied to [imageStore] when the message is sent (or the edit saved), and
+ * the message keeps the URI of the copy, so the image is still shown and sent once the access to
+ * the gallery's original expires. If it cannot be copied, nothing is sent and the message stays in
+ * the composer.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveChatScreenViewModel(
@@ -89,6 +96,7 @@ class ActiveChatScreenViewModel(
     private val messageRepository: MessageRepository,
     private val replyStreamer: ReplyStreamer,
     private val connectivityObserver: ConnectivityObserver,
+    private val imageStore: ImageStore,
     private val savedState: SavedStateHandle,
     initialChatId: Long? = null,
 ) : ViewModel() {
@@ -220,9 +228,8 @@ class ActiveChatScreenViewModel(
 
     /**
      * Attaches the image at [uri] to the message being written, replacing any previous one.
-     * Allowed while waiting for the mentor's reply; the image stays in the composer until sent.
-     *
-     * In a later phase the file is copied to app storage before being kept.
+     * Allowed while waiting for the mentor's reply; the image stays in the composer until sent,
+     * and is only copied to the [imageStore] then.
      */
     fun attachImage(uri: Uri) { _local.update { it.copy(attachedImage = uri) } }
 
@@ -272,15 +279,23 @@ class ActiveChatScreenViewModel(
         }
         val text = current.inputText.trim()
         val messageId = current.editingMessageId
+        val image = current.attachedImage
         if (messageId != null) {
-            rewriteFrom(messageId, text)
+            rewriteFrom(messageId, text, image)
             return
         }
-        val image = current.attachedImage
         configLocalStateForSend(text)
         viewModelScope.launch {
+            // Before the chat is created, so an image that cannot be copied creates nothing
+            val storedImage = try {
+                storeImage(image)
+            } catch (e: ImageUnavailableException) {
+                Log.w(logTag, "send failed: image not copied", e)
+                recoverUserInputMessage(text, image)
+                return@launch
+            }
             val chatId = try {
-                saveUserMessage(text, image)
+                saveUserMessage(text, storedImage)
             } catch (e: PersistenceException) {
                 Log.w(logTag, "send failed: message not saved", e)
                 recoverUserInputMessage(text, image)
@@ -426,12 +441,12 @@ class ActiveChatScreenViewModel(
     //------------------------------------------ Send() ------------------------------------------//
     /**
      * Rewrites the chat from the user message with the given [messageId]: its text becomes
-     * [newText], every message after it is deleted, and the mentor is asked to reply again.
-     * The message keeps its image (see [MessageRepository.rewrite]).
+     * [newText] and its image [newImage] (none, if `null`), every message after it is deleted,
+     * and the mentor is asked to reply again (see [MessageRepository.rewrite]).
      * Offline, nothing is rewritten (the messages after it would be lost without new replies):
      * it stays in edit mode and [FailureReason.NO_CONNECTION] is shown.
      */
-    private fun rewriteFrom(messageId: Long, newText: String) {
+    private fun rewriteFrom(messageId: Long, newText: String, newImage: Uri?) {
         // Editing is only possible in a saved chat, so there is always an id here
         val chatId = currentChatId ?: return
         _local.update { it.copy(status = ChatStatus.Waiting) }
@@ -441,8 +456,16 @@ class ActiveChatScreenViewModel(
                 updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.ResendComposer)
                 return@launch
             }
+            val storedImage = try {
+                storeImage(newImage)
+            } catch (e: ImageUnavailableException) {
+                // Stays in edit mode with the text and the image, so the user can send it again
+                Log.w(logTag, "rewrite failed: image not copied", e)
+                updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.ResendComposer)
+                return@launch
+            }
             val rewritten = try {
-                messageRepository.rewrite(chatId, messageId, newText)
+                messageRepository.rewrite(chatId, messageId, newText, storedImage)
             } catch (e: PersistenceException) {
                 // Stays in edit mode with the text, so the user can send it again
                 Log.w(logTag, "rewrite failed", e)
@@ -481,13 +504,22 @@ class ActiveChatScreenViewModel(
     }
 
     /**
-     * Saves [text] and [image] as a user message, creating the chat first if it is new.
+     * Copies the given [image] to the [imageStore], unless it is already a copy (e.g. the image of
+     * the message being edited, kept as it was).
+     * @return The URI of the copy, or `null` if there is no [image].
+     * @throws ImageUnavailableException If the image cannot be read or copied.
+     */
+    private suspend fun storeImage(image: Uri?): URI? = image?.let { imageStore.store(it.toJavaUri()) }
+
+    /**
+     * Saves [text] and [image] (already copied, see [storeImage]) as a user message, creating the
+     * chat first if it is new.
      * @return The id of the chat.
      * @throws PersistenceException If the chat or the message cannot be saved.
      */
-    private suspend fun saveUserMessage(text: String, image: Uri?): Long {
+    private suspend fun saveUserMessage(text: String, image: URI?): Long {
         val chatId = currentChatId ?: chatRepository.create(text).also { openChat(it) }
-        messageRepository.add(chatId, Author.USER, text, image?.toJavaUri())
+        messageRepository.add(chatId, Author.USER, text, image)
         return chatId
     }
 
@@ -693,7 +725,7 @@ class ActiveChatScreenViewModel(
 
         /**
          * Factory that gives the ViewModel the app's repositories, the replies' streamer, the
-         * connectivity observer and its saved state.
+         * connectivity observer, the store of the images' copies and its saved state.
          * @param chatId The saved chat to open, or `null` for a new chat.
          */
         fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
@@ -703,6 +735,7 @@ class ActiveChatScreenViewModel(
                     messageRepository = dependencies.messageRepository,
                     replyStreamer = dependencies.replyStreamer,
                     connectivityObserver = dependencies.connectivityObserver,
+                    imageStore = dependencies.imageStore,
                     savedState = createSavedStateHandle(),
                     initialChatId = chatId,
                 )

@@ -1,6 +1,9 @@
 package isel.pdm.droidmentor
 
 import android.app.Application
+import android.content.ContentResolver
+import android.database.sqlite.SQLiteException
+import android.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import androidx.room.Room
@@ -24,19 +27,31 @@ import isel.pdm.droidmentor.replies.ReplyStreamer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.adapters.datastore.settingsDataStore
+import isel.pdm.droidmentor.adapters.images.ContentImageSource
+import isel.pdm.droidmentor.adapters.images.FileImageStore
+import isel.pdm.droidmentor.adapters.images.SchemeImageSource
+import isel.pdm.droidmentor.adapters.images.cachingImageLoader
 import isel.pdm.droidmentor.domain.settings.toSystemInstruction
+import isel.pdm.droidmentor.images.ImageLoader
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
+import java.io.File
 
 /** Name of the database file, in the app's private storage. */
 private const val DATABASE_NAME = "droidmentor.db"
 
+/** Name of the directory of the images' copies, in the app's private storage. */
+private const val IMAGES_DIRECTORY = "images"
+
 /** Application class: creates the objects shared by the whole app, once. */
 class DroidMentorApplication : DependenciesContainer, Application() {
+
+    private val logTag = buildLogTag(this::class.java.simpleName)
 
     /**
      * The app's database, with the saved chats and their messages. Created once, on first use,
@@ -54,6 +69,28 @@ class DroidMentorApplication : DependenciesContainer, Application() {
     /** Messages of each saved chat, stored in the [database]. */
     override val messageRepository: MessageRepository by lazy {
         RoomMessageRepository(database.messageDao())
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        deleteUnreferencedImages()
+    }
+
+    /**
+     * Deletes, in the background, the copies of the images that no saved message refers to
+     * anymore (e.g. their messages were deleted or edited since the last time the app started).
+     * If it fails, the copies are kept until the next start.
+     */
+    private fun deleteUnreferencedImages() {
+        applicationScope.launch {
+            try {
+                val referenced = database.messageDao().referencedImageUris().toSet()
+                val deleted = imageStore.deleteAllExcept(referenced)
+                Log.d(logTag, "$deleted unreferenced image copies deleted")
+            } catch (e: SQLiteException) {
+                Log.w(logTag, "image copies not cleaned: messages could not be read", e)
+            }
+        }
     }
 
     /** The HTTP client for Gemini. */
@@ -122,5 +159,39 @@ class DroidMentorApplication : DependenciesContainer, Application() {
     override val apiKeyValidator: ApiKeyValidator by lazy {
         // Usa o geminiHttpClient que já estava criado nessa classe (linha 35)
         ApiKeyValidator(api = geminiApi)
+    }
+
+    /** Reads the images picked from the gallery or taken with the camera (content URIs). */
+    private val contentImageSource: ContentImageSource by lazy {
+        ContentImageSource(resolver = contentResolver)
+    }
+
+    /**
+     * The local copies of the attached images, normalized once when stored (see
+     * [ContentImageSource]), and kept in the app's private storage.
+     *
+     * IMPORTANT: The directory (images/) is excluded from cloud backups in res/xml/backup_rules.xml
+     * and res/xml/data_extraction_rules.xml, as the copies may exceed Auto Backup's quota (25 MB),
+     * in which case nothing would be backed up. After a restore, the images of the restored
+     * messages are shown as unavailable.
+     * If the name of the directory changes, those XML files MUST be updated accordingly.
+     */
+    override val imageStore: FileImageStore by lazy {
+        FileImageStore(directory = File(filesDir, IMAGES_DIRECTORY), original = contentImageSource)
+    }
+
+    /**
+     * Loads the images shown on screen, keeping the most recent ones in memory: the copies kept by
+     * the [imageStore], and content URIs, for an image attached in the composer and not sent yet.
+     */
+    override val imageLoader: ImageLoader by lazy {
+        cachingImageLoader(
+            source = SchemeImageSource(
+                mapOf(
+                    ContentResolver.SCHEME_CONTENT to contentImageSource,
+                    FileImageStore.SCHEME to imageStore,
+                )
+            )
+        )
     }
 }

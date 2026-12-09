@@ -14,4 +14,6 @@
     <exclude domain="sharedpref" path="credentials.xml" />
     <exclude domain="sharedpref" path="session.xml" />
     <exclude domain="sharedpref" path="settings.xml" />
+    <!-- The copies of the chat's images may exceed the 25 MB quota (see DroidMentorApplication) -->
+    <exclude domain="file" path="images/" />
 </full-backup-content>

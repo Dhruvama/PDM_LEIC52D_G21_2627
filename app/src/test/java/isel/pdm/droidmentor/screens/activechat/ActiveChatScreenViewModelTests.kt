@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.adapters.fakes.FakeChatRepository
+import isel.pdm.droidmentor.adapters.fakes.FakeImageStore
 import isel.pdm.droidmentor.adapters.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.adapters.fakes.FakeMessageRepository
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
@@ -106,7 +107,7 @@ class ActiveChatScreenViewModelTests {
     ): ActiveChatScreenViewModel {
         val messages = FakeMessageRepository()
         val vm = ActiveChatScreenViewModel(
-            chatRepository, messages, streamerOf(llm, messages), connectivity, SavedStateHandle(),
+            chatRepository, messages, streamerOf(llm, messages), connectivity, FakeImageStore(), SavedStateHandle(),
         )
         backgroundScope.launch { vm.state.collect {} }
         return vm
@@ -329,6 +330,7 @@ class ActiveChatScreenViewModelTests {
             messageRepository = messages,
             replyStreamer = streamerOf(llm, messages),
             connectivityObserver = SwitchableConnectivity(),
+            imageStore = FakeImageStore(),
             savedState = SavedStateHandle(),
             initialChatId = savedChat.id,
         )
@@ -589,6 +591,7 @@ class ActiveChatScreenViewModelTests {
                         messageRepository = messages,
                         replyStreamer = streamer,
                         connectivityObserver = SwitchableConnectivity(),
+                        imageStore = FakeImageStore(),
                         savedState = SavedStateHandle(),
                         initialChatId = chatId,
                     )
@@ -627,6 +630,7 @@ class ActiveChatScreenViewModelTests {
             messageRepository = messages,
             replyStreamer = streamer,
             connectivityObserver = SwitchableConnectivity(),
+            imageStore = FakeImageStore(),
             savedState = SavedStateHandle(),
             initialChatId = chatId,
         )

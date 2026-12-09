@@ -3,7 +3,6 @@ package isel.pdm.droidmentor.screens.activechat.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
+import isel.pdm.droidmentor.ui.components.AsyncImage
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
@@ -38,7 +38,7 @@ const val USER_EDIT_BUTTON_TAG = "user_edit_button"
 /**
  * A message written by the user, aligned to the end of the screen.
  *
- * Shows an image placeholder above the text when the message has an image,
+ * Shows the attached image above the text when the message has one,
  * and a small edit icon button inside the bubble, after the text.
  *
  * @param message The message to show. Expected to have [Author.USER].
@@ -81,9 +81,7 @@ fun UserMessageBubbleComponent(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (message.imageUri != null) {
-                ComponentImagePlaceholder()
-            }
+            message.imageUri?.let { ComponentAttachedImage(it) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = message.text,
@@ -101,25 +99,18 @@ fun UserMessageBubbleComponent(
 }
 
 /**
- * Stand-in for the attached image until real image loading is added.
+ * The image attached to the message, loaded in the background.
+ * @param uri The image's URI.
  */
 @Composable
-private fun ComponentImagePlaceholder() {
-    Box(
+private fun ComponentAttachedImage(uri: URI) {
+    AsyncImage(
+        uri = uri,
+        contentDescription = stringResource(R.string.user_message_attached_image),
         modifier = Modifier
             .size(width = 160.dp, height = 200.dp)
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(12.dp),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.AccountBox,
-            contentDescription = stringResource(R.string.user_message_attached_image),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+            .clip(RoundedCornerShape(12.dp)),
+    )
 }
 
 /**
@@ -172,14 +163,6 @@ private fun UserMessageBubbleComponentBeingEditedPreview() {
             canEdit = false,
             isBeingEdited = true,
         )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ComponentImagePlaceholderPreview() {
-    DroidMentorTheme(colors = DefaultDarkColors) {
-        ComponentImagePlaceholder()
     }
 }
 

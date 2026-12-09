@@ -5,10 +5,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- The copies of the chat's images may exceed the 25 MB quota (see DroidMentorApplication) -->
+        <exclude domain="file" path="images/" />
     </cloud-backup>
     <!--
     <device-transfer>

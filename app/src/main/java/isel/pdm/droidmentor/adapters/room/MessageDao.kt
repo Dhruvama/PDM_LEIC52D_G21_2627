@@ -95,4 +95,11 @@ abstract class MessageDao {
         """
     )
     abstract suspend fun deleteFrom(chatId: Long, messageId: Long): Int
+
+    /**
+     * The images attached to the saved messages, of every chat, each once. The local copies that
+     * are not among them can be deleted.
+     */
+    @Query("SELECT DISTINCT image_uri FROM messages WHERE image_uri IS NOT NULL")
+    abstract suspend fun referencedImageUris(): List<URI>
 }

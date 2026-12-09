@@ -14,6 +14,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -25,6 +26,7 @@ import isel.pdm.droidmentor.screens.chathistory.ChatHistoryActivity
 import isel.pdm.droidmentor.screens.settings.SettingsActivity
 import isel.pdm.droidmentor.UserTheme
 import isel.pdm.droidmentor.screens.titlescreen.TitleActivity
+import isel.pdm.droidmentor.ui.components.LocalImageLoader
 
 /**
  * Hosts the Active Chat screen. Opens and closes with a fade, so the transition
@@ -102,21 +104,25 @@ class ActiveChatActivity : ComponentActivity() {
         }
         // Only the first time: after a rotation the logo must not re-assemble.
         val assembleLogo = savedInstanceState == null && intent.getBooleanExtra(EXTRA_ASSEMBLE_LOGO, false)
+        val imageLoader = (application as DependenciesContainer).imageLoader
         setContent {
             UserTheme {
-                ActiveChatScreen(
-                    viewModel = viewModel,
-                    assembleLogo = assembleLogo,
-                    onTitle = {
-                        // Leaving the chat on purpose: the next launch starts on the Title
-                        session.leave()
-                        TitleActivity.navigateFrom(this@ActiveChatActivity)
-                    },
-                    onHistory = { ChatHistoryActivity.navigateFrom(this@ActiveChatActivity) },
-                    onSettings = { SettingsActivity.navigateFrom(this@ActiveChatActivity) },
-                    onAttach = ::openGallery,
-                    onCamera = ::openCamera,
-                )
+                // The images on screen (e.g. the ones attached to the messages) are loaded by it
+                CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+                    ActiveChatScreen(
+                        viewModel = viewModel,
+                        assembleLogo = assembleLogo,
+                        onTitle = {
+                            // Leaving the chat on purpose: the next launch starts on the Title
+                            session.leave()
+                            TitleActivity.navigateFrom(this@ActiveChatActivity)
+                        },
+                        onHistory = { ChatHistoryActivity.navigateFrom(this@ActiveChatActivity) },
+                        onSettings = { SettingsActivity.navigateFrom(this@ActiveChatActivity) },
+                        onAttach = ::openGallery,
+                        onCamera = ::openCamera,
+                    )
+                }
             }
         }
     }
