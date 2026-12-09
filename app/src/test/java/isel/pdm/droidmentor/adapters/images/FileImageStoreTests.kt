@@ -3,8 +3,10 @@ package isel.pdm.droidmentor.adapters.images
 import isel.pdm.droidmentor.domain.chat.images.ImageSource
 import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +24,7 @@ import kotlin.test.assertTrue
  * Tests for [FileImageStore]: copies, sharing of a copy by the same source, and the deletion of
  * the copies that are no longer referenced.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class FileImageStoreTests {
 
     private companion object {
@@ -123,8 +126,10 @@ class FileImageStoreTests {
 
     @Test
     fun `an image stored during the cleanup is not deleted by it`() = runTest {
+        // The files are accessed in the test's thread, so the order of the steps is deterministic
+        val sut = FileImageStore(directory, source, ioDispatcher = StandardTestDispatcher(testScheduler))
         val messages = CompletableDeferred<Set<URI>>()
-        launch { sut.deleteAllExcept { messages.await() } }
+        val cleanup = launch { sut.deleteAllExcept { messages.await() } }
         runCurrent()   // the cleanup holds the lock, reading the messages
 
         val storing = async { sut.store(PHOTO) }
@@ -132,6 +137,7 @@ class FileImageStoreTests {
         assertFalse(storing.isCompleted)
 
         messages.complete(emptySet())   // no message refers to the photo yet
+        cleanup.join()
         val copy = storing.await()
 
         assertArrayEquals(byteArrayOf(1), sut.read(copy))
