@@ -7,7 +7,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.domain.history.ChatRepository
@@ -323,16 +322,20 @@ class ChatHistoryScreenViewModel(
         val STOP_TIMEOUT: Duration = 5.seconds
 
         /**
-         * Factory for creating instances of [ChatHistoryScreenViewModel] with the app's
-         * dependencies.
+         * Factory for creating instances of [ChatHistoryScreenViewModel].
+         * @param chatRepository the saved chats to list, search and delete.
+         * @param applicationScope scope that outlives the screen, used for deletions.
          */
-        fun factory(dependencies: DependenciesContainer): ViewModelProvider.Factory =
+        fun factory(
+            chatRepository: ChatRepository,
+            applicationScope: CoroutineScope,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     ChatHistoryScreenViewModel(
-                        dependencies.chatRepository,
+                        chatRepository,
                         createSavedStateHandle(),
-                        dependencies.applicationScope,
+                        applicationScope,
                     )
                 }
             }

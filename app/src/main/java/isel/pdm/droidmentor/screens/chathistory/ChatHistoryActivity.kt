@@ -14,8 +14,18 @@ import isel.pdm.droidmentor.buildLogTag
 
 class ChatHistoryActivity : ComponentActivity() {
 
+    /**
+     * The dependencies to be used.
+     */
+    private val dependencies: DependenciesContainer by lazy {
+        application as DependenciesContainer
+    }
+
     private val viewModel: ChatHistoryScreenViewModel by viewModels {
-        ChatHistoryScreenViewModel.factory(application as DependenciesContainer)
+        ChatHistoryScreenViewModel.factory(
+            chatRepository = dependencies.chatRepository,
+            applicationScope = dependencies.applicationScope,
+        )
     }
     private val logTag = buildLogTag(this::class.java.simpleName)
 
