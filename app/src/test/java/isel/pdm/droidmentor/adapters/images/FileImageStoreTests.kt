@@ -2,6 +2,10 @@ package isel.pdm.droidmentor.adapters.images
 
 import isel.pdm.droidmentor.domain.chat.images.ImageSource
 import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Rule
@@ -11,6 +15,7 @@ import java.io.File
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -65,7 +70,7 @@ class FileImageStoreTests {
         val photo = sut.store(PHOTO)
         val screenshot = sut.store(SCREENSHOT)
 
-        val deleted = sut.deleteAllExcept(referenced = setOf(photo))
+        val deleted = sut.deleteAllExcept { setOf(photo) }
 
         assertEquals(1, deleted)
         assertArrayEquals(byteArrayOf(1), sut.read(photo))
@@ -76,7 +81,7 @@ class FileImageStoreTests {
     fun `referenced URIs that are not copies are ignored`() = runTest {
         val photo = sut.store(PHOTO)
 
-        val deleted = sut.deleteAllExcept(referenced = setOf(PHOTO))
+        val deleted = sut.deleteAllExcept { setOf(PHOTO) }
 
         assertEquals(1, deleted)
         assertFailsWith<ImageUnavailableException> { sut.read(photo) }
@@ -87,13 +92,59 @@ class FileImageStoreTests {
         sut.store(PHOTO)
         val other = File(directory, "notes.txt").apply { writeText("not a copy") }
 
-        sut.deleteAllExcept(referenced = emptySet())
+        sut.deleteAllExcept { emptySet() }
 
         assertTrue(other.exists())
     }
 
     @Test
+    fun `temporary files left by unfinished copies are deleted`() = runTest {
+        val photo = sut.store(PHOTO)
+        val unfinished = File(directory, "3f2a1b9c4812736451.tmp").apply { writeBytes(byteArrayOf(1)) }
+
+        val deleted = sut.deleteAllExcept { setOf(photo) }
+
+        assertEquals(0, deleted)
+        assertFalse(unfinished.exists())
+        assertArrayEquals(byteArrayOf(1), sut.read(photo))
+    }
+
+    @Test
+    fun `storing leaves no temporary files`() = runTest {
+        sut.store(PHOTO)
+
+        assertTrue(directory.list()!!.none { it.endsWith(".tmp") })
+    }
+
+    @Test
     fun `deleting from a store with no copies deletes nothing`() = runTest {
-        assertEquals(0, sut.deleteAllExcept(referenced = emptySet()))
+        assertEquals(0, sut.deleteAllExcept { emptySet() })
+    }
+
+    @Test
+    fun `an image stored during the cleanup is not deleted by it`() = runTest {
+        val messages = CompletableDeferred<Set<URI>>()
+        launch { sut.deleteAllExcept { messages.await() } }
+        runCurrent()   // the cleanup holds the lock, reading the messages
+
+        val storing = async { sut.store(PHOTO) }
+        runCurrent()
+        assertFalse(storing.isCompleted)
+
+        messages.complete(emptySet())   // no message refers to the photo yet
+        val copy = storing.await()
+
+        assertArrayEquals(byteArrayOf(1), sut.read(copy))
+    }
+
+    @Test
+    fun `a failed cleanup does not keep images from being stored`() = runTest {
+        assertFailsWith<IllegalStateException> {
+            sut.deleteAllExcept { throw IllegalStateException("messages could not be read") }
+        }
+
+        val copy = sut.store(PHOTO)
+
+        assertArrayEquals(byteArrayOf(1), sut.read(copy))
     }
 }

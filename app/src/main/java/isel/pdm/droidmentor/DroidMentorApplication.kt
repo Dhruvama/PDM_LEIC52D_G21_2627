@@ -82,10 +82,12 @@ class DroidMentorApplication : DependenciesContainer, Application() {
      * If it fails, the copies are kept until the next start.
      */
     private fun deleteUnreferencedImages() {
-        applicationScope.launch {
+        // UNDISPATCHED so it runs immediately in onCreate (in case the appScope is changed)
+        applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val referenced = database.messageDao().referencedImageUris().toSet()
-                val deleted = imageStore.deleteAllExcept(referenced)
+                val deleted = imageStore.deleteAllExcept {
+                    database.messageDao().referencedImageUris().toSet()
+                }
                 Log.d(logTag, "$deleted unreferenced image copies deleted")
             } catch (e: SQLiteException) {
                 Log.w(logTag, "image copies not cleaned: messages could not be read", e)

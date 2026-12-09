@@ -5,6 +5,8 @@ import isel.pdm.droidmentor.domain.chat.images.ImageStore
 import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -39,8 +41,15 @@ class FileImageStore(
 ) : ImageStore, ImageSource {
 
     /**
+     * Excludes [store] while [deleteAllExcept] runs, so that a copy being stored, whose message
+     * is not saved yet, is never taken as unreferenced.
+     */
+    private val mutex = Mutex()
+
+    /**
      * Copies the image at the given [source] to a file of the [directory], named after the hash
-     * of [source]. If that file already exists, the image is not read again.
+     * of [source]. If that file already exists, the image is not read again. Waits for
+     * [deleteAllExcept], if it is running.
      * @param source The URI of the image to be copied (e.g. a content URI). If it is already one
      * of the store's URIs, it is returned as it is.
      * @return The URI of the copy, of the [SCHEME] scheme.
@@ -52,10 +61,12 @@ class FileImageStore(
             return source
         val name = nameOf(source)   // calculate hash
         val copy = URI.create("$SCHEME://$name")
-        if (withContext(ioDispatcher) { File(directory, name).exists() })
-            return copy
-        val content = original.read(source)
-        withContext(ioDispatcher) { write(name, content) }
+        mutex.withLock {
+            if (withContext(ioDispatcher) { File(directory, name).exists() })
+                return copy
+            val content = original.read(source)
+            withContext(ioDispatcher) { write(name, content) }
+        }
         return copy
     }
 
@@ -80,7 +91,8 @@ class FileImageStore(
     /**
      * Writes the given content to the file with the given name. It is written to a temporary
      * file first, which is then renamed, so that a partially written copy is never read (e.g. if
-     * the app is killed while writing it).
+     * the app is killed while writing it). If writing fails, the temporary file is deleted; if
+     * the app is killed, it is left behind and deleted by [deleteAllExcept].
      * @param name The name of the copy's file, as given by [nameOf].
      * @param content The bytes of the image.
      * @throws ImageUnavailableException If the file cannot be written or renamed.
@@ -88,11 +100,13 @@ class FileImageStore(
     private fun write(name: String, content: ByteArray) {
         try {
             directory.mkdirs()
-            val temporary = File.createTempFile(name.take(TEMPORARY_PREFIX_LENGTH), ".tmp", directory)
-            temporary.writeBytes(content)
-            if (!temporary.renameTo(File(directory, name))) {
-                temporary.delete()
-                throw IOException("The copy could not be renamed: $name")
+            val temporary = File.createTempFile(name.take(TEMPORARY_PREFIX_LENGTH), TEMPORARY_SUFFIX, directory)
+            try {
+                temporary.writeBytes(content)
+                if (!temporary.renameTo(File(directory, name)))
+                    throw IOException("The copy could not be renamed: $name")
+            } finally {
+                temporary.delete()   // no effect once it is renamed
             }
         } catch (e: IOException) {
             throw ImageUnavailableException("The copy could not be written: $name", e)
@@ -114,16 +128,28 @@ class FileImageStore(
     }
 
     /**
-     * Deletes every copy that is not in [referenced] (e.g. the images of the saved messages).
-     * Copies that cannot be deleted are left for the next time.
-     * @param referenced The URIs of the copies to keep. Other URIs among them are ignored.
-     * @return The number of copies deleted.
+     * Deletes every copy that is not among the [referenced] ones (e.g. the images of the saved
+     * messages). Copies that cannot be deleted are left for the next time. The temporary files
+     * left behind by copies that were never completed (e.g. because the app was killed while
+     * writing them) are deleted as well.
+     *
+     * The lock is taken before anything else, even before [referenced] is called, and [store]
+     * waits for it: no image is stored between reading the references and deleting the copies.
+     * Still, a copy stored before this is called, whose message is saved after [referenced] is
+     * called, would be deleted. Hence, this must only be called when the app starts, before any
+     * image is stored.
+     * @param referenced Gives the URIs of the copies to keep (e.g. reads them from the
+     * database). Other URIs among them are ignored. Called with the lock held.
+     * @return The number of copies deleted, not counting the temporary files.
      */
-    suspend fun deleteAllExcept(referenced: Set<URI>): Int = withContext(ioDispatcher) {
-        val kept = referenced.mapNotNullTo(mutableSetOf()) { fileOf(it)?.name }
-        directory.listFiles().orEmpty()
-            .filter { NAME.matches(it.name) && it.name !in kept }
-            .count { it.delete() }
+    suspend fun deleteAllExcept(referenced: suspend () -> Set<URI>): Int = mutex.withLock {
+        val kept = referenced().mapNotNullTo(mutableSetOf()) { fileOf(it)?.name }
+        withContext(ioDispatcher) {
+            val files = directory.listFiles().orEmpty()
+            files.filter { it.name.endsWith(TEMPORARY_SUFFIX) }.forEach { it.delete() }
+            files.filter { NAME.matches(it.name) && it.name !in kept }
+                .count { it.delete() }
+        }
     }
 
     /**
@@ -151,6 +177,9 @@ class FileImageStore(
          * told which copy it belongs to. Must be at least 3, as required by [File.createTempFile].
          */
         private const val TEMPORARY_PREFIX_LENGTH = 8
+
+        /** The suffix of the temporary files. */
+        private const val TEMPORARY_SUFFIX = ".tmp"
 
         /**
          * The name of the copy of the image at the given source.
