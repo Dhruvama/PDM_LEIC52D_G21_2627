@@ -49,6 +49,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import androidx.core.net.toUri
 import isel.pdm.droidmentor.replies.arrivedLength
+import isel.pdm.droidmentor.ui.errors.toFailureReason
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 
@@ -757,12 +758,3 @@ private fun URI.toAndroidUri(): Uri = toString().toUri()
 private fun Exception.toReplyFailureReason(): FailureReason =
     if (this is RemoteServiceException) toFailureReason() else FailureReason.UNKNOWN
 
-/** The reason shown to the user for this service failure. */
-private fun RemoteServiceException.toFailureReason(): FailureReason =
-    when (this) {
-        is InvalidApiKeyException -> FailureReason.INVALID_KEY
-        is RateLimitedException -> FailureReason.RATE_LIMITED
-        is ServiceUnavailableException, is RequestTimeoutException -> FailureReason.SERVER_ERROR
-        is NoConnectivityException -> FailureReason.NO_CONNECTION
-        is UnexpectedServiceException -> FailureReason.UNKNOWN
-    }
