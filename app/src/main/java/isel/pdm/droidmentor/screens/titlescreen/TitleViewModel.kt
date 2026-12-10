@@ -2,6 +2,7 @@ package isel.pdm.droidmentor.screens.titlescreen
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -15,9 +16,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Os possíveis destinos após a decisão de arranque. */
+/** Where the app goes when it starts. */
 sealed interface StartupDestination {
+    /** Reopens the saved chat with the given [chatId]. */
     data class ActiveChat(val chatId: Long) : StartupDestination
+
+    /** Shows the Title screen. */
     data object StayOnTitle : StartupDestination
 }
 
@@ -43,7 +47,7 @@ class TitleViewModel(
 
     private val _destination = MutableSharedFlow<StartupDestination>(replay = 1)
 
-    /** Emite o ecrã para onde a Activity deve navegar. */
+    /** The screen the Activity must go to. Emitted once; replayed to new collectors. */
     val destination: SharedFlow<StartupDestination> = _destination.asSharedFlow()
 
     init {
@@ -63,12 +67,11 @@ class TitleViewModel(
                 return@launch
             }
             try {
-                // 1. Lemos o DataStore para ver se o utilizador tinha uma conversa ativa
+                // 1. Was a chat open when the user last left the app?
                 val savedChatId = sessionRepository.activeChatId.first()
 
                 if (savedChatId != null) {
-                    // 2. Fomos ver ao Room se essa conversa ainda existe na base de dados
-                    // (Isto requer o DAO do Room que ainda vais fazer no Ponto 1. Para já simulamos a leitura)
+                    // 2. Does that chat still exist (it may have been deleted meanwhile)?
                     val chats = chatRepository.chats.first()
                     val chatStillExists = chats.any { it.id == savedChatId }
 
@@ -77,12 +80,12 @@ class TitleViewModel(
                         _destination.emit(StartupDestination.ActiveChat(savedChatId))
                         return@launch
                     } else {
-                        // Limpar sessão fantasma
+                        // Forgets the chat that no longer exists
                         sessionRepository.saveActiveChat(null)
                     }
                 }
 
-                // 3. Se não há chat ativo (ou se já foi apagado), ficamos no Title Screen
+                // 3. No chat to reopen: stays on the Title screen
                 Log.v(logTag, "Staying on Title Screen")
                 _destination.emit(StartupDestination.StayOnTitle)
 
@@ -98,14 +101,18 @@ class TitleViewModel(
          * Factory that gives the ViewModel the session and the chats.
          * @param restoreSession Whether to reopen the last active chat (see [TitleViewModel]).
          */
-        fun factory(dependencies: DependenciesContainer, restoreSession: Boolean = true) = viewModelFactory {
-            initializer {
-                TitleViewModel(
-                    sessionRepository = dependencies.sessionRepository,
-                    chatRepository = dependencies.chatRepository,
-                    restoreSession = restoreSession,
-                )
+        fun factory(
+            dependencies: DependenciesContainer,
+            restoreSession: Boolean = true,
+        ): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    TitleViewModel(
+                        sessionRepository = dependencies.sessionRepository,
+                        chatRepository = dependencies.chatRepository,
+                        restoreSession = restoreSession,
+                    )
+                }
             }
-        }
     }
 }

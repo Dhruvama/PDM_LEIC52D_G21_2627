@@ -2,10 +2,11 @@ package isel.pdm.droidmentor.screens.settings
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import isel.pdm.droidmentor.DroidMentorApplication
+import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
@@ -278,16 +279,17 @@ class SettingsViewModel(
          * Factory that gives the ViewModel the app's colors, mentor settings and credentials
          * repositories, and the API key validator.
          */
-        fun factory(app: DroidMentorApplication) = viewModelFactory {
-            initializer {
-                SettingsViewModel(
-                    colorsRepository = app.appColorsRepository,
-                    mentorSettingsRepository = app.mentorSettingsRepository,
-                    credentialsRepository = app.credentialsRepository,
-                    apiKeyValidator = app.apiKeyValidator,
-                )
+        fun factory(dependencies: DependenciesContainer): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    SettingsViewModel(
+                        colorsRepository = dependencies.appColorsRepository,
+                        mentorSettingsRepository = dependencies.mentorSettingsRepository,
+                        credentialsRepository = dependencies.credentialsRepository,
+                        apiKeyValidator = dependencies.apiKeyValidator,
+                    )
+                }
             }
-        }
     }
 }
 

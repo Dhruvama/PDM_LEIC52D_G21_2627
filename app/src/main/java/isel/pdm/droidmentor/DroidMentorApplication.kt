@@ -13,7 +13,6 @@ import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
 import isel.pdm.droidmentor.adapters.datastore.credentialsDataStore
 import isel.pdm.droidmentor.adapters.datastore.sessionDataStore
-import isel.pdm.droidmentor.adapters.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.adapters.gemini.ApiKeyValidator
 import isel.pdm.droidmentor.adapters.gemini.GeminiApi
 import isel.pdm.droidmentor.adapters.gemini.GeminiLlmProviderService
@@ -28,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.MessageRepository
@@ -110,23 +110,28 @@ class DroidMentorApplication : DependenciesContainer, Application() {
     }
 
     /**
-     * Mentor's replies, from Gemini. Without a key in local.properties (GEMINI_API_KEY), the
-     * fake's canned replies are used instead, so the app works without one.
+     * Mentor's replies, from Gemini. The API key and the mentor's settings are the ones saved in
+     * the Settings, read on every request, so a change there is used at once. Without a saved key,
+     * the request fails as an invalid key, and the chat tells the user to set one.
      */
     override val llmProviderService: LlmProviderService by lazy {
-        if (BuildConfig.GEMINI_API_KEY.isBlank()) FakeLlmProviderService()
-
-        else GeminiLlmProviderService(
+        GeminiLlmProviderService(
             api = geminiApi,
-            // TODO: from the SettingsRepository / ApiKeyRepository (Paulo)
-            settings = { MentorSettings(apiKey = BuildConfig.GEMINI_API_KEY) },
+            settings = { currentMentorSettings() },
             systemInstruction = { it.toSystemInstruction() },
             images = imageStore,
         )
     }
 
+    /** The mentor's saved settings, joined to the saved API key (stored apart, in `credentials`). */
+    private suspend fun currentMentorSettings(): MentorSettings {
+        val settings = mentorSettingsRepository.settings.first()
+        val apiKey = credentialsRepository.apiKey.first().orEmpty()
+        return settings.copy(apiKey = apiKey)
+    }
+
     /** Colors chosen by the user. */
-    val appColorsRepository: AppColorsRepository by lazy {
+    override val appColorsRepository: AppColorsRepository by lazy {
         AppColorsRepository(settingsDataStore)
     }
 
@@ -156,7 +161,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
     }
 
     override val mentorSettingsRepository: MentorSettingsRepository by lazy {
-        MentorSettingsRepository(settingsDataStore) // Usa a mesma datastore das cores
+        MentorSettingsRepository(settingsDataStore) // Same DataStore as the colors
     }
 
     override val connectivityObserver: ConnectivityObserver by lazy {
@@ -164,7 +169,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
     }
 
     override val apiKeyValidator: ApiKeyValidator by lazy {
-        // Usa o geminiHttpClient que já estava criado nessa classe (linha 35)
+        // Shares the Gemini API (and its HTTP client) with the mentor's replies
         ApiKeyValidator(api = geminiApi)
     }
 

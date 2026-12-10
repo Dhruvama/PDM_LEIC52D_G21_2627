@@ -10,7 +10,7 @@
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>
 -->
-    <!-- Não queremos guardar chaves secretas ou sessões locais no Google Drive do utilizador -->
+    <!-- Secret keys and the local session must not be backed up to the user's Google Drive -->
     <exclude domain="sharedpref" path="credentials.xml" />
     <exclude domain="sharedpref" path="session.xml" />
     <exclude domain="sharedpref" path="settings.xml" />

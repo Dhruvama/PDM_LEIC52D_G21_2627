@@ -23,7 +23,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DroidMentor">
 
-        <!-- Ecrã Inicial (TitleActivity) -->
+        <!-- Title screen (entry point) -->
         <activity
             android:name=".screens.titlescreen.TitleActivity"
             android:exported="true"
@@ -36,7 +36,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Ecrã Sobre (AboutActivity) -->
+        <!-- About screen -->
         <activity
             android:name=".screens.about.AboutActivity"
             android:exported="true"
@@ -44,27 +44,27 @@
             android:theme="@style/Theme.DroidMentor"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Ecrã de Chat (ActiveChatActivity) -->
+        <!-- Active Chat screen -->
         <activity
             android:name=".screens.activechat.ActiveChatActivity"
             android:exported="false"
             android:theme="@style/Theme.DroidMentor"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Ecrã de Settings (SettingsActivity) -->
+        <!-- Settings screen -->
         <activity
             android:name=".screens.settings.SettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.DroidMentor"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Ecrã de Histórico (ChatHistoryActivity) -->
+        <!-- Chat History screen -->
         <activity
             android:name=".screens.chathistory.ChatHistoryActivity"
             android:exported="false"
             android:theme="@style/Theme.DroidMentor" />
 
-        <!-- Permite à app da câmara gravar a fotografia num ficheiro desta app -->
+        <!-- Lets the camera app write the photo to a file of this app -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

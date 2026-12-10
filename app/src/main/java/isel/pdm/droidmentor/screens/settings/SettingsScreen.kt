@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import isel.pdm.droidmentor.domain.settings.MentorSettings // Confirme o package do MentorSettings
+import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.screens.settings.components.AppearenceComponent
 import isel.pdm.droidmentor.screens.settings.components.ColorEditor

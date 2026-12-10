@@ -194,6 +194,6 @@
     <string name="key_validation_valid">Key accepted by Gemini.</string>
     <string name="key_validation_check">Check key</string>
     <string name="key_validation_failure_invalid_key">Gemini rejected this key. Make sure you copied it whole.</string>
-    <!-- tem de ter o "\" para não dar erro -->
+    <!-- The apostrophe must be escaped ("\'"), or the build fails -->
     <string name="key_validation_failure_no_connection">Couldn\'t reach Gemini to check the key. Check your connection.</string>
 </resources>

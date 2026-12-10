@@ -56,7 +56,7 @@ class ChatHistoryActivity : ComponentActivity() {
                             chatId = it.id,
                         )
                     },
-                    // TODO resolver ciclos na navegação (Chat → Histórico → Chat → Histórico...)
+                    // TODO: avoid navigation cycles (Chat → History → Chat → History...)
                     onNewChat = { ActiveChatActivity.navigateFrom(this@ChatHistoryActivity) },
                 )
             }

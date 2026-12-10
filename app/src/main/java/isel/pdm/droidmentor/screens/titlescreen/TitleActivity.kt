@@ -10,7 +10,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import isel.pdm.droidmentor.DroidMentorApplication
+import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.UserTheme
 import isel.pdm.droidmentor.screens.about.AboutActivity
 import isel.pdm.droidmentor.screens.activechat.ActiveChatActivity
@@ -28,7 +28,7 @@ class TitleActivity : ComponentActivity() {
 
     private val viewModel: TitleViewModel by viewModels {
         TitleViewModel.factory(
-            dependencies = application as DroidMentorApplication,
+            dependencies = application as DependenciesContainer,
             // Missing from the launcher's intent, so the session is only restored on launch
             restoreSession = intent.getBooleanExtra(EXTRA_RESTORE_SESSION, true),
         )
@@ -60,22 +60,22 @@ class TitleActivity : ComponentActivity() {
         Log.v(LOG_TAG, "onCreate")
         enableEdgeToEdge()
 
-        // Observa a decisão do ViewModel
+        // Waits for the ViewModel to decide where the app starts
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.destination.collect { destination ->
                     when (destination) {
                         is StartupDestination.ActiveChat -> {
-                            // Salta direto para o chat ativo, ignorando a interface do title
+                            // Goes straight to the last active chat, without showing the Title
                             ActiveChatActivity.navigateFrom(
                                 origin = this@TitleActivity,
                                 assembleLogo = false,
                                 chatId = destination.chatId,
                             )
-                            finish() // Remove o Title da stack
+                            finish() // Removes the Title from the back stack
                         }
                         is StartupDestination.StayOnTitle -> {
-                            // A app deve arrancar normalmente, por isso dá-se render ao ecrã
+                            // Nothing to restore: the Title screen is shown
                             renderTitleScreen()
                         }
                     }

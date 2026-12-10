@@ -12,6 +12,7 @@ import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.replies.ReplyStreamer
 import isel.pdm.droidmentor.images.ImageLoader
+import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -71,4 +72,7 @@ interface DependenciesContainer {
      * closing). Lives as long as the process.
      */
     val applicationScope: CoroutineScope
+
+    /** The colors chosen by the user. */
+    val appColorsRepository: AppColorsRepository
 }

@@ -52,7 +52,7 @@ class MentorSettingsRepository(private val dataStore: DataStore<Preferences>) {
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { prefs ->
             MentorSettings(
-                apiKey = "", // API key não vem daqui, vem do CredentialsRepository, pode-se ignorar esta prop na leitura
+                apiKey = "", // Not stored here: the key is read from the CredentialsRepository
                 model = prefs[MENTOR_MODEL]?.let { GeminiModel.entries.find { e -> e.name == it } } ?: GeminiModel.FLASH,
                 level = prefs[MENTOR_LEVEL]?.let { MentorLevel.valueOf(it) } ?: MentorLevel.INTERMEDIATE,
                 codeExamples = prefs[CODE_EXAMPLES] ?: true,

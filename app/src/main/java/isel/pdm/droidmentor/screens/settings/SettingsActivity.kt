@@ -9,15 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.net.toUri
-import isel.pdm.droidmentor.DroidMentorApplication
+import isel.pdm.droidmentor.DependenciesContainer
+import isel.pdm.droidmentor.buildLogTag
 
 private const val API_KEY_URL = "https://aistudio.google.com/apikey"
 
 class SettingsActivity : ComponentActivity() {
-    private val logTag = "SettingsActivity"
+
     private val viewModel: SettingsViewModel by viewModels {
-        SettingsViewModel.factory(application as DroidMentorApplication)
+        SettingsViewModel.factory(application as DependenciesContainer)
     }
+    private val logTag = buildLogTag(this::class.java.simpleName)
 
     companion object {
         fun navigateFrom(origin: ComponentActivity) {
@@ -31,7 +33,6 @@ class SettingsActivity : ComponentActivity() {
         Log.v(logTag, "onCreate() on ${hashCode()}")
         enableEdgeToEdge()
         setContent {
-            // A nova versão da SettingsScreen aceita o viewModel inteiro
             SettingsScreen(
                 viewModel = viewModel,
                 onGetApiKey = { openApiKeyPage() },
