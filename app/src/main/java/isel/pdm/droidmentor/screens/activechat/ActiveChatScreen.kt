@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +34,7 @@ import isel.pdm.droidmentor.ui.components.OfflineBanner
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.ui.errors.failureMessage
 import isel.pdm.droidmentor.ui.components.animations.particlelogo.ParticleLogoColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
@@ -165,7 +164,7 @@ private fun ActiveChatScreenContent(
             }
             if (state.status is ChatStatus.Failed) {
                 ErrorBanner(
-                    message = failureText(state.status.reason),
+                    message = failureMessage(state.status.reason),
                     onRetryClick = actions::onRetry,
                     onDismissClick = actions::onDismissError,
                 )
@@ -210,17 +209,6 @@ private fun ActiveChatScreenContent(
     }
 }
 
-/** The message shown in the error banner for [reason]. */
-@Composable
-private fun failureText(reason: FailureReason): String =
-    when (reason) {
-        FailureReason.RATE_LIMITED -> stringResource(R.string.failure_rate_limited)
-        FailureReason.SERVER_ERROR -> stringResource(R.string.failure_server_error)
-        FailureReason.INVALID_KEY -> stringResource(R.string.failure_invalid_key)
-        FailureReason.NO_CONNECTION -> stringResource(R.string.failure_no_connection)
-        FailureReason.UNKNOWN -> stringResource(R.string.failure_unknown)
-    }
-
 //==================================== TESTS/PREVIEWS ====================================//
 
 /** Actions that do nothing, for previews. */
@@ -239,22 +227,6 @@ private object PreviewActions : ActiveChatActions {
     override fun onRegenerateMessage(message: ChatMessage) {}
     override fun onRetry() {}
     override fun onDismissError() {}
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun FailureTextPreview() {
-    DroidMentorTheme(colors = DefaultDarkColors) {
-        Column {
-            FailureReason.entries.forEach { reason ->
-                Text(
-                    text = failureText(reason),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-        }
-    }
 }
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
