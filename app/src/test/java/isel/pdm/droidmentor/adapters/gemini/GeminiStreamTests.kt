@@ -4,17 +4,22 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.ktor.util.encodeBase64
 import io.ktor.utils.io.ByteReadChannel
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.chat.images.ImageSource
+import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -53,12 +58,59 @@ class GeminiStreamTests {
 
     private val history = listOf(ChatMessage(1L, Author.USER, "Hello"))
 
+    /** The bytes of a PNG image: only its signature, which is what tells its format. */
+    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    private val screenshot = URI("chat-image://screenshot")
+
+    /** Serves [png] for [screenshot]; every other image is unavailable. */
+    private val images = ImageSource { uri ->
+        if (uri == screenshot) png else throw ImageUnavailableException("Not served: $uri")
+    }
+
     /** A service whose requests are answered by [engine]. */
     private fun serviceWith(engine: MockEngine) = GeminiLlmProviderService(
         api = GeminiApi(createGeminiHttpClient(engine, retryDelay = {})),
         settings = { MentorSettings(apiKey = "AIza-test-key") },
         systemInstruction = { "Be a mentor" },
+        images = images,
     )
+
+    /** An engine that answers every request with one chunk, and keeps the last request's body. */
+    private class RecordingEngine {
+        var body = ""
+        val engine = MockEngine { request ->
+            body = (request.body as TextContent).text
+            respond(
+                content = "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Ok\"}]}}]}\n\n",
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        }
+    }
+
+    @Test
+    fun `streamReply sends the images of the history within the request`() = runTest {
+        val recording = RecordingEngine()
+        val withImage = listOf(ChatMessage(1L, Author.USER, "What is wrong here?", screenshot))
+
+        serviceWith(recording.engine).streamReply(withImage).toList()
+
+        assertTrue("\"inline_data\"" in recording.body)
+        assertTrue("\"mime_type\":\"image/png\"" in recording.body)
+        assertTrue(png.encodeBase64() in recording.body)
+    }
+
+    @Test
+    fun `streamReply still replies when an image is unavailable, and tells the model`() = runTest {
+        val recording = RecordingEngine()
+        val withLostImage = listOf(ChatMessage(1L, Author.USER, "And here?", URI("chat-image://lost")))
+
+        val pieces = serviceWith(recording.engine).streamReply(withLostImage).toList()
+
+        assertEquals(listOf("Ok"), pieces)
+        assertTrue("\"inline_data\"" !in recording.body)
+        assertTrue(geminiJson.encodeToString(IMAGE_NOT_SENT_NOTE) in recording.body)
+    }
 
     @Test
     fun `streamReply asks the SSE endpoint and gives the text of each chunk`() = runTest {
@@ -106,6 +158,7 @@ class GeminiStreamTests {
             api = GeminiApi(createGeminiHttpClient(engine, retryDelay = {})),
             settings = { MentorSettings(apiKey = "") },
             systemInstruction = { "Be a mentor" },
+            images = images,
         )
 
         assertFailsWith<InvalidApiKeyException> { service.streamReply(history).toList() }

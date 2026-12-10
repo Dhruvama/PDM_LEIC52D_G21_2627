@@ -4,6 +4,7 @@ import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.net.URI
 
 /*
  * DTOs of Gemini's streamGenerateContent endpoint. It mirrors the JSON of
@@ -12,7 +13,8 @@ import kotlinx.serialization.Serializable
  *
  * Request:
  * { "system_instruction": { "parts": [{ "text": "..." }] },
- *   "contents": [ { "role": "user", "parts": [{ "text": "..." }] },
+ *   "contents": [ { "role": "user", "parts": [{ "inline_data": { "mime_type": "image/jpeg", "data": "<base64>" } },
+ *                                             { "text": "..." }] },
  *                 { "role": "model", "parts": [{ "text": "..." }] } ] }
  *
  * Response:
@@ -44,9 +46,30 @@ internal data class GeminiContent(
     val parts: List<GeminiPart> = emptyList(),
 )
 
-/** A text piece of a turn. `null` in the parts of other kinds (e.g. images), which are skipped. */
+/**
+ * A piece of a turn: either text or an image. The other kinds of parts (e.g. in the replies) have
+ * neither, and are skipped.
+ *
+ * @property text The text, or `null` if the part is not text.
+ * @property inlineData The image, or `null` if the part is not an image. Only sent, never read.
+ */
 @Serializable
-internal data class GeminiPart(val text: String? = null)
+internal data class GeminiPart(
+    val text: String? = null,
+    @SerialName("inline_data") val inlineData: GeminiInlineData? = null,
+)
+
+/**
+ * An image sent within the request itself.
+ *
+ * @property mimeType The image's format (e.g. "image/jpeg"), one of those Gemini supports.
+ * @property data The image's encoded content, in base64.
+ */
+@Serializable
+internal data class GeminiInlineData(
+    @SerialName("mime_type") val mimeType: String,
+    val data: String,
+)
 
 /** One chunk of a streamed response */
 @Serializable
@@ -77,22 +100,49 @@ internal const val ROLE_USER = "user"
 internal const val ROLE_MODEL = "model"
 
 /**
- * Converts this message into a turn of the chat. Only the text is sent: images are
- * added to the request in a later phase (inline_data).
+ * Told to the model in place of an image that could not be sent (e.g. its copy was not restored
+ * from a backup), so that it does not make up what the image showed.
  */
-internal fun ChatMessage.toGeminiContent(): GeminiContent =
-    GeminiContent(
-        role = when (author) {
-            Author.USER -> ROLE_USER
-            Author.MENTOR -> ROLE_MODEL
-        },
-        parts = listOf(GeminiPart(text)),
-    )
+internal const val IMAGE_NOT_SENT_NOTE =
+    "[An image was attached to this message, but it is no longer available.]"
 
-/** Builds the request for this [history] (oldest first) with the given [systemInstruction]. */
-internal fun geminiRequestOf(history: List<ChatMessage>, systemInstruction: String): GeminiRequest =
+/**
+ * Converts this message into a turn of the chat: its image, if any, followed by its text, as
+ * Gemini recommends. An empty text is left out, as Gemini rejects empty parts, unless the
+ * message has nothing else.
+ *
+ * @param images The images that can be sent, by URI (see [readInlineImages]). If the message's
+ * image is not among them, [IMAGE_NOT_SENT_NOTE] is sent in its place.
+ */
+internal fun ChatMessage.toGeminiContent(images: Map<URI, GeminiInlineData> = emptyMap()): GeminiContent {
+    val imagePart = imageUri?.let { uri ->
+        val image = images[uri]
+        if (image != null) GeminiPart(inlineData = image)
+        else GeminiPart(text = IMAGE_NOT_SENT_NOTE)
+    }
+
+    val textPart = if (text.isEmpty() && imagePart != null) null else GeminiPart(text = text)
+    return GeminiContent(role = author.geminiRole, parts = listOfNotNull(imagePart, textPart))
+}
+
+/** Gemini's role for the turns written by this author. */
+private val Author.geminiRole: String
+    get() = when (this) {
+        Author.USER -> ROLE_USER
+        Author.MENTOR -> ROLE_MODEL
+    }
+
+/**
+ * Builds the request for this [history] (oldest first) with the given [systemInstruction].
+ * @param images The images of the [history] that can be sent, by URI (see [readInlineImages]).
+ */
+internal fun geminiRequestOf(
+    history: List<ChatMessage>,
+    systemInstruction: String,
+    images: Map<URI, GeminiInlineData> = emptyMap(),
+): GeminiRequest =
     GeminiRequest(
-        contents = history.map { it.toGeminiContent() },
+        contents = history.map { it.toGeminiContent(images) },
         systemInstruction = GeminiContent(parts = listOf(GeminiPart(systemInstruction))),
     )
 

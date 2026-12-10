@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -37,6 +38,52 @@ class GeminiDtosTests {
             "Be a mentor",
             instruction.getValue("parts").jsonArray[0].jsonObject.getValue("text").jsonPrimitive.content,
         )
+    }
+
+    private val screenshot = URI("chat-image://screenshot")
+    private val image = GeminiInlineData(mimeType = "image/png", data = "iVBORw0K")
+
+    /** The parts of the only turn of the request made for [message], as JSON. */
+    private fun partsOf(message: ChatMessage, images: Map<URI, GeminiInlineData>) =
+        geminiJson.parseToJsonElement(geminiJson.encodeToString(geminiRequestOf(listOf(message), "", images)))
+            .jsonObject.getValue("contents").jsonArray.single()
+            .jsonObject.getValue("parts").jsonArray.map { it.jsonObject }
+
+    @Test
+    fun `a message with an image sends the image before its text`() {
+        val parts = partsOf(ChatMessage(1L, Author.USER, "What is wrong?", screenshot), mapOf(screenshot to image))
+
+        assertEquals(2, parts.size)
+        val inlineData = parts[0].getValue("inline_data").jsonObject
+        assertEquals("image/png", inlineData.getValue("mime_type").jsonPrimitive.content)
+        assertEquals("iVBORw0K", inlineData.getValue("data").jsonPrimitive.content)
+        assertFalse("text" in parts[0])
+        assertEquals("What is wrong?", parts[1].getValue("text").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a message with only an image sends no empty text`() {
+        val parts = partsOf(ChatMessage(1L, Author.USER, "", screenshot), mapOf(screenshot to image))
+
+        assertEquals(listOf(setOf("inline_data")), parts.map { it.keys })
+    }
+
+    @Test
+    fun `an image that cannot be sent is replaced by a note to the model`() {
+        val parts = partsOf(ChatMessage(1L, Author.USER, "And now?", screenshot), emptyMap())
+
+        assertTrue(parts.none { "inline_data" in it })
+        assertEquals(
+            listOf(IMAGE_NOT_SENT_NOTE, "And now?"),
+            parts.map { it.getValue("text").jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `a message without an image sends only its text, even if empty`() {
+        val parts = partsOf(ChatMessage(1L, Author.MENTOR, ""), emptyMap())
+
+        assertEquals(listOf(""), parts.map { it.getValue("text").jsonPrimitive.content })
     }
 
     @Test

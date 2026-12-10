@@ -4,6 +4,7 @@ import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.chat.images.ImageSource
 import isel.pdm.droidmentor.domain.settings.GeminiModel
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import kotlinx.coroutines.flow.Flow
@@ -22,14 +23,20 @@ import kotlinx.serialization.SerializationException
  * Sending the request and translating its failures is done by [api]; this service only builds
  * the request and reads the reply.
  *
+ * The images of the messages are read from [images] and sent within the request (inline_data),
+ * on every request, as Gemini keeps nothing between them. An image that cannot be sent does not
+ * stop the chat: the model is told it is no longer available (see [readInlineImages]).
+ *
  * @param api The API used to send the requests.
  * @param settings Gives the current settings (API key, model, ...).
  * @param systemInstruction Builds the text of the system instruction from the settings.
+ * @param images The source of the messages' images (i.e. their local copies).
  */
 class GeminiLlmProviderService(
     private val api: GeminiApi,
     private val settings: suspend () -> MentorSettings,
     private val systemInstruction: (MentorSettings) -> String,
+    private val images: ImageSource,
 ) : LlmProviderService {
 
     /**
@@ -48,7 +55,8 @@ class GeminiLlmProviderService(
 
         return flow {
             val current = settings()
-            val body = geminiJson.encodeToString(geminiRequestOf(history, systemInstruction(current)))
+            val request = geminiRequestOf(history, systemInstruction(current), images.readInlineImages(history))
+            val body = geminiJson.encodeToString(request)
             val chunks = api.postStream(streamPath(current.model), current.apiKey, body)
             emitAll(chunks.decodeReplyChunks())
         }
