@@ -2,6 +2,7 @@ package isel.pdm.droidmentor.screens.chathistory.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -22,13 +23,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
+import isel.pdm.droidmentor.ui.theme.DefaultLightColors
 import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
 
 const val NEW_CHAT_BUTTON_TAG = "new_chat_button"
 
-/** "New chat" pill filled with the accent gradient. */
+/**
+ * "New chat" pill filled with the accent gradient, used as the screen's floating action button.
+ *
+ * @param onClick Called when the user taps the button.
+ * @param modifier Modifier applied to the button.
+ */
 @Composable
 fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
@@ -51,10 +59,19 @@ fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-private fun NewChatButtonPreview() {
-    DroidMentorTheme(colors = DefaultDarkColors) {
-        NewChatButton(onClick = { }, modifier = Modifier.padding(16.dp))
+private fun PreviewContent(colors: AppColors) {
+    DroidMentorTheme(colors = colors) {
+        Box(Modifier.background(LocalAppColors.current.background)) {
+            NewChatButton(onClick = { }, modifier = Modifier.padding(16.dp))
+        }
     }
 }
+
+@Preview
+@Composable
+private fun NewChatButtonDarkPreview() = PreviewContent(DefaultDarkColors)
+
+@Preview
+@Composable
+private fun NewChatButtonLightPreview() = PreviewContent(DefaultLightColors)

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,11 +34,15 @@ import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.modifiers.frostedGlass
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
 
+/** Test tag of the back button in the Chat History top bar. */
+const val CHAT_HISTORY_BACK_BUTTON_TAG = "chat_history_back_button"
+
 /**
  * Top bar of the Chat History screen: back button and the title in the accent gradient.
  * Pads itself below the status bar and away from display cutouts.
  *
  * @param onBackClick Called when the user taps the back button.
+ * @param modifier Modifier applied to the top bar.
  */
 @Composable
 fun ChatHistoryTopBar(onBackClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -55,7 +60,8 @@ fun ChatHistoryTopBar(onBackClick: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .size(44.dp)
-                .frostedGlass(c, CircleShape),
+                .frostedGlass(c, CircleShape)
+                .testTag(CHAT_HISTORY_BACK_BUTTON_TAG),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,

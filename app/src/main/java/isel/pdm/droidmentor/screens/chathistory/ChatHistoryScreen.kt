@@ -1,19 +1,12 @@
 package isel.pdm.droidmentor.screens.chathistory
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -29,16 +22,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import isel.pdm.droidmentor.screens.chathistory.components.ChatHistoryItem
 import isel.pdm.droidmentor.screens.chathistory.components.ChatHistorySnackbarHost
 import isel.pdm.droidmentor.screens.chathistory.components.ChatHistoryTopBar
 import isel.pdm.droidmentor.screens.chathistory.components.ChatSearchField
 import isel.pdm.droidmentor.screens.chathistory.components.DeleteChatConfirmation
 import isel.pdm.droidmentor.screens.chathistory.components.DeleteFailureSnackbarEffect
-import isel.pdm.droidmentor.screens.chathistory.components.EmptyHistory
-import isel.pdm.droidmentor.screens.chathistory.components.LoadError
 import isel.pdm.droidmentor.screens.chathistory.components.NewChatButton
-import isel.pdm.droidmentor.screens.chathistory.components.NoResults
 import isel.pdm.droidmentor.screens.chathistory.components.UndoDeleteSnackbarEffect
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
@@ -50,12 +39,8 @@ import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.PresetThemes
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
 
+/** Test tag of the whole Chat History screen. */
 const val CHAT_HISTORY_SCREEN_TAG = "chat_history_screen"
-const val CHAT_HISTORY_LIST_TAG = "chat_history_list"
-const val CHAT_HISTORY_LOADING_TAG = "chat_history_loading"
-
-/** Keeps the list readable on tablets and in landscape. */
-private val CONTENT_MAX_WIDTH = 640.dp
 
 /**
  * Root of the Chat History screen: connects [viewModel] to the stateless screen content.
@@ -92,9 +77,10 @@ fun ChatHistoryScreen(
 }
 
 /**
- * Draws the whole Chat History screen from [state]: top bar, search field and the list of
- * saved chats (or a loading indicator, the empty state or a "no results" message), plus the
- * "Chat deleted · Undo" snackbar while [undoableChat] isn't `null`.
+ * Draws the frame of the Chat History screen from [state]: top bar, search field, "New chat"
+ * button, the delete confirmation dialog and the snackbars ("Chat deleted · Undo" while
+ * [undoableChat] isn't `null`, and the delete failure). The body is drawn by
+ * [ChatHistoryScreenView].
  * Tapping "Delete" on a chat first asks for confirmation; [onDeleteChat] is only called once
  * the user confirms. Apart from that dialog, every user action is passed straight to a callback.
  *
@@ -183,73 +169,15 @@ private fun ChatHistoryScreenContent(
         },
         snackbarHost = { ChatHistorySnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        // Consuming stops EmptyHistory's navigationBarsPadding() from adding the inset twice
-        val body = Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
-            .consumeWindowInsets(innerPadding)
-        when (state) {
-            ChatHistoryScreenState.Loading -> Box(body, contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    color = LocalAppColors.current.accent,
-                    modifier = Modifier.testTag(CHAT_HISTORY_LOADING_TAG),
-                )
-            }
-
-            ChatHistoryScreenState.Empty -> EmptyHistory(onNewChatClick = onNewChatClick, modifier = body)
-
-            is ChatHistoryScreenState.Error -> LoadError(onRetryClick = onRetry, modifier = body)
-
-            is ChatHistoryScreenState.Loaded ->
-                if (state.visibleChats.isEmpty()) {
-                    NoResults(query = state.searchQuery.trim(), modifier = body)
-                } else {
-                    // The list goes under the navigation bar (edge-to-edge), so the
-                    // padding goes inside it instead of around it
-                    ChatList(
-                        chats = state.visibleChats,
-                        onChatClick = onChatClick,
-                        onDeleteChat = { chatToDeleteId = it.id },
-                        contentPadding = innerPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-        }
-    }
-}
-
-/** The saved chats, with room at the bottom so the last one isn't hidden by "New chat". */
-@Composable
-private fun ChatList(
-    chats: List<ChatSummary>,
-    onChatClick: (ChatSummary) -> Unit,
-    onDeleteChat: (ChatSummary) -> Unit,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier.testTag(CHAT_HISTORY_LIST_TAG),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            // The Scaffold doesn't leave room for the FAB
-            bottom = contentPadding.calculateBottomPadding() + 96.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        items(chats, key = { it.id }) { chat ->
-            ChatHistoryItem(
-                chat = chat,
-                onClick = { onChatClick(chat) },
-                onDeleteClick = { onDeleteChat(chat) },
-                modifier = Modifier
-                    .widthIn(max = CONTENT_MAX_WIDTH)
-                    .fillMaxWidth()
-                    .animateItem(),
-            )
-        }
+        ChatHistoryScreenView(
+            state = state,
+            onChatClick = onChatClick,
+            // Only opens the confirmation dialog: the chat is deleted once the user confirms
+            onDeleteClick = { chatToDeleteId = it.id },
+            onNewChatClick = onNewChatClick,
+            onRetry = onRetry,
+            contentPadding = innerPadding,
+        )
     }
 }
 

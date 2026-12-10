@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.domain.history.ChatSummary
+import isel.pdm.droidmentor.screens.chathistory.displayTitle
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
@@ -40,7 +41,7 @@ fun DeleteChatConfirmation(
 ) {
     val chat = chats.firstOrNull { it.id == chatId } ?: return
     DeleteChatDialog(
-        title = chat.title ?: stringResource(R.string.new_chat),
+        title = chat.displayTitle(),
         onConfirm = { onConfirm(chat) },
         onDismiss = onDismiss,
     )

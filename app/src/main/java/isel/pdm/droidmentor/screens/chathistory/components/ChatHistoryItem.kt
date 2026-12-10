@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.domain.history.ChatSummary
+import isel.pdm.droidmentor.screens.chathistory.displayTitle
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
 import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
@@ -56,7 +57,7 @@ fun ChatHistoryItem(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalAppColors.current
-    val title = chat.title ?: stringResource(R.string.new_chat)
+    val title = chat.displayTitle()
 
     Row(
         modifier = modifier

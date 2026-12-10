@@ -114,10 +114,12 @@
     <string name="chat_history_clear_search">Limpar pesquisa</string>
     <string name="chat_history_no_results">Sem resultados para \"%1$s\"</string>
     <string name="chat_history_load_error">Não foi possível carregar as tuas conversas.</string>
+    <string name="chat_history_load_error_tip_recoverable">Tenta novamente daqui a pouco.</string>
+    <string name="chat_history_load_error_tip_unrecoverable">Tenta mais tarde. Se o problema continuar, reiniciar a app pode ajudar.</string>
     <string name="chat_history_today">Hoje</string>
     <string name="chat_history_chat_deleted">Conversa apagada</string>
     <string name="chat_history_undo">Desfazer</string>
-    <string name="chat_history_delete_failed">Não foi possível apagar a conversa.</string>
+    <string name="chat_history_delete_failed">Não foi possível apagar \"%1$s\".</string>
     <string name="chat_history_delete">Apagar conversa %1$s</string>
     <string name="chat_history_delete_dialog_title">Apagar conversa?</string>
     <string name="chat_history_delete_dialog_body">Tens a certeza de que queres apagar \"%1$s\"?</string>

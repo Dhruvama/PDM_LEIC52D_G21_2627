@@ -7,10 +7,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.screens.chathistory.DeleteChatFailure
+import isel.pdm.droidmentor.screens.chathistory.displayTitle
 
 /**
- * Shows "Could not delete the chat" in [snackbarHostState] each time [failure] changes, and
- * reports when it has been shown, so the next failure (if any) can be published.
+ * Shows "Could not delete "<title>"" for [failure] in [snackbarHostState] each time it changes,
+ * and reports when it has been shown, so the next failure (if any) can be published.
  *
  * @param failure The delete failure to report; `null` if there is none.
  * @param snackbarHostState The host the snackbar is shown in.
@@ -22,10 +23,11 @@ fun DeleteFailureSnackbarEffect(
     snackbarHostState: SnackbarHostState,
     onShown: () -> Unit,
 ) {
-    val message = stringResource(R.string.chat_history_delete_failed)
+    // Resolved here, not in the effect, since stringResource needs a composable context
+    val message = failure?.let { stringResource(R.string.chat_history_delete_failed, it.chat.displayTitle()) }
 
     LaunchedEffect(failure) {
-        if (failure == null) return@LaunchedEffect
+        if (message == null) return@LaunchedEffect
         snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
         onShown()
     }
