@@ -29,6 +29,7 @@
     <string name="failure_invalid_key">A tua chave da API do Gemini foi rejeitada. Verifica-a nas Definições.</string>
     <string name="failure_no_connection">Não foi possível contactar o mentor. Verifica a tua ligação.</string>
     <string name="failure_unknown">Algo correu mal. Tenta novamente.</string>
+    <string name="failure_model_unavailable">Este modelo do Gemini já não está disponível. Escolhe outro nas Definições.</string>
 
     <!-- Active Chat: message list -->
     <string name="welcome_good_morning">Bom dia!</string>

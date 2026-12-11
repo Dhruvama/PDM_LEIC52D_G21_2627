@@ -57,7 +57,7 @@ class GeminiApi(private val client: HttpClient) {
      * [GEMINI_STREAM_SOCKET_TIMEOUT_MILLIS] without receiving anything.
      *
      * @param path The path after the base URL, with the query that asks for SSE
-     * (e.g. "models/gemini-2.5-flash:streamGenerateContent?alt=sse").
+     * (e.g. "models/gemini-flash-latest:streamGenerateContent?alt=sse").
      * @param apiKey The API key to send.
      * @return The data of each event of the response.
      * Fails with [RemoteServiceException] if the request fails.
@@ -69,7 +69,7 @@ class GeminiApi(private val client: HttpClient) {
                 .execute { res ->
                     res.requireSuccess()
                     emitAll(res.bodyAsChannel().sseData())
-            }
+                }
         }.catch { e ->
             // Only the errors of the request reach here, not the ones of the collector
             // Timeouts are IOExceptions too: toServiceFailure tells them apart from being offline

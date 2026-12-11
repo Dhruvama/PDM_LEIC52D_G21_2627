@@ -6,6 +6,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.ModelUnavailableException
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
@@ -39,6 +40,8 @@ internal suspend fun HttpResponse.toServiceException(): RemoteServiceException {
             InvalidApiKeyException(message)
         status == HttpStatusCode.TooManyRequests ->
             RateLimitedException(message, retryAfterSeconds = headers[HttpHeaders.RetryAfter]?.toLongOrNull())
+        // The paths are fixed by the app, so a 404 means the model in the path does not exist
+        status == HttpStatusCode.NotFound -> ModelUnavailableException(message)
         status.value in 500..599 -> ServiceUnavailableException(message)
         else -> UnexpectedServiceException(message)
     }
