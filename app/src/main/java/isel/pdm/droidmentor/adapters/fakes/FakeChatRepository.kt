@@ -40,7 +40,8 @@ class FakeChatRepository(
         delay(200.milliseconds) // Simulate writing to the database
         val chat = ChatSummary(
             id = nextId++,
-            title = firstMessage.trim().take(TITLE_MAX_LENGTH),
+            // A blank first message (only an image was sent) gives a chat without title, as in Room
+            title = firstMessage.trim().take(TITLE_MAX_LENGTH).ifEmpty { null },
             lastMessage = firstMessage,
             lastUpdatedMillis = System.currentTimeMillis(),
             messageCount = 1,
