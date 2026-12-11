@@ -4,10 +4,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
@@ -41,9 +43,12 @@ class DataStoreAppColorsRepository(
         val corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
     }
 
-    /** The saved colors, or `null` when the user has not chosen any (use the system colors). */
+    /**
+     * The saved colors, or `null` when the user has not chosen any (use the system colors).
+     * Fails with [UnrecoverablePersistenceException] if the file cannot be read.
+     */
     override val colors: Flow<AppColors?> = dataStore.data
-        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .catch { if (it is IOException) throw UnrecoverablePersistenceException("Colors not read", it) else throw it }
         .map { prefs ->
             val topGlow = prefs[TOP_GLOW]
             val topAccent = prefs[TOP_ACCENT]
@@ -64,9 +69,12 @@ class DataStoreAppColorsRepository(
             }
         }
 
-    /** Saves [colors]. `null` removes the saved colors, so the system colors are used again. */
+    /**
+     * Saves [colors]. `null` removes the saved colors, so the system colors are used again.
+     * @throws UnrecoverablePersistenceException If the colors cannot be written.
+     */
     override suspend fun save(colors: AppColors?) {
-        dataStore.edit { prefs ->
+        edit("Colors not saved") { prefs ->
             if (colors == null) {
                 prefs.remove(TOP_GLOW)
                 prefs.remove(TOP_ACCENT)
@@ -80,6 +88,18 @@ class DataStoreAppColorsRepository(
                 prefs[BOTTOM_ACCENT] = colors.bottom.rawAccent.toArgb()
                 prefs[BACKGROUND] = colors.background.toArgb()
             }
+        }
+    }
+
+    /**
+     * Applies [transform] to the stored preferences, translating a failure to write them.
+     * @throws UnrecoverablePersistenceException With [errorMessage], if they cannot be written.
+     */
+    private suspend fun edit(errorMessage: String, transform: suspend (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit(transform)
+        } catch (e: IOException) {
+            throw UnrecoverablePersistenceException(errorMessage, e)
         }
     }
 }

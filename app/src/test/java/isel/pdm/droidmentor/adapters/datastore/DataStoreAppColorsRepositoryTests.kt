@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.ColorPair
 import kotlinx.coroutines.CoroutineScope
@@ -108,24 +109,21 @@ class DataStoreAppColorsRepositoryTests {
     // Storage failures
 
     @Test
-    fun `colors are null when the storage cannot be read`() = runTest {
-        // Arrange
-        val sut = DataStoreAppColorsRepository(FailingDataStore())
-
-        // Act
-        val colors = sut.colors.first()
-
-        // Assert
-        assertNull(colors)
-    }
-
-    @Test
-    fun `save fails when the storage cannot be written`() = runTest {
+    fun `colors fail with a persistence exception when the storage cannot be read`() = runTest {
         // Arrange
         val sut = DataStoreAppColorsRepository(FailingDataStore())
 
         // Act & Assert
-        assertFailsWith<IOException> { sut.save(someColors) }
+        assertFailsWith<UnrecoverablePersistenceException> { sut.colors.first() }
+    }
+
+    @Test
+    fun `save fails with a persistence exception when the storage cannot be written`() = runTest {
+        // Arrange
+        val sut = DataStoreAppColorsRepository(FailingDataStore())
+
+        // Act & Assert
+        assertFailsWith<UnrecoverablePersistenceException> { sut.save(someColors) }
     }
 
     // Corrupted storage
@@ -141,7 +139,7 @@ class DataStoreAppColorsRepositoryTests {
         val sut = DataStoreAppColorsRepository(dataStore)
 
         // Act & Assert
-        assertFailsWith<IOException> { sut.save(someColors) }
+        assertFailsWith<UnrecoverablePersistenceException> { sut.save(someColors) }
     }
 
     @Test

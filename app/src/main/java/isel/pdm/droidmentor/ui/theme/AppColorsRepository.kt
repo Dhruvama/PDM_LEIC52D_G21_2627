@@ -1,5 +1,6 @@
 package isel.pdm.droidmentor.ui.theme
 
+import isel.pdm.droidmentor.domain.PersistenceException
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -9,9 +10,15 @@ import kotlinx.coroutines.flow.Flow
  */
 interface AppColorsRepository {
 
-    /** The saved colors, or `null` when the user has not chosen any (use the system colors). */
+    /**
+     * The saved colors, or `null` when the user has not chosen any (use the system colors).
+     * Fails with a [PersistenceException] if they cannot be read.
+     */
     val colors: Flow<AppColors?>
 
-    /** Saves [colors]. `null` removes the saved colors, so the system colors are used again. */
+    /**
+     * Saves [colors]. `null` removes the saved colors, so the system colors are used again.
+     * @throws PersistenceException If they cannot be saved.
+     */
     suspend fun save(colors: AppColors?)
 }

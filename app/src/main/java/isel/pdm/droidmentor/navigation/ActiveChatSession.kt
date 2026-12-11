@@ -3,11 +3,11 @@ package isel.pdm.droidmentor.navigation
 import android.util.Log
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
+import isel.pdm.droidmentor.domain.PersistenceException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
 
 /**
  * Keeps the "last active chat" of the [SessionRepository] in step with the navigation, so that
@@ -64,7 +64,7 @@ class ActiveChatSession(
                 try {
                     sessionRepository.saveActiveChat(chatId)
                     Log.v(logTag, if (chatId == null) "active chat cleared" else "active chat = $chatId")
-                } catch (e: IOException) {
+                } catch (e: PersistenceException) {
                     Log.w(logTag, "active chat not saved ($chatId)", e)
                 }
             }

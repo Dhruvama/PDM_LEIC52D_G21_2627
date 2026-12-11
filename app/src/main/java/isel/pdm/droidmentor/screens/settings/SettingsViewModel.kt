@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
+import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.settings.ApiKeyRules
@@ -18,9 +19,11 @@ import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -96,13 +99,16 @@ class SettingsViewModel(
      * While not editing, the link flags are derived from the saved colors (linked when the
      * accent equals its glow). Observed only while collected, and for [STOP_TIMEOUT] afterward,
      * so that observation survives configuration changes.
+     *
+     * A saved value that cannot be read is shown as its default (system colors, default mentor
+     * settings, no API key), so the screen still opens and the user can save it again.
      */
     val state: StateFlow<SettingsScreenState> =
         combine(
             _local,
-            colorsRepository.colors,
-            mentorSettingsRepository.settings,
-            credentialsRepository.apiKey,
+            colorsRepository.colors.orOnPersistenceError(null, "colors"),
+            mentorSettingsRepository.settings.orOnPersistenceError(MentorSettings(), "mentor settings"),
+            credentialsRepository.apiKey.orOnPersistenceError(null, "API key"),
             ::toScreenState,
         ).stateIn(
             scope = viewModelScope,
@@ -157,8 +163,13 @@ class SettingsViewModel(
      */
     fun updateMentorSettings(newSettings: MentorSettings) {
         viewModelScope.launch {
-            mentorSettingsRepository.saveSettings(newSettings)
-            saveOrClearApiKey(newSettings.apiKey)
+            try {
+                mentorSettingsRepository.saveSettings(newSettings)
+                saveOrClearApiKey(newSettings.apiKey)
+            } catch (e: PersistenceException) {
+                // The exception never carries the key, so it can be logged
+                Log.w(logTag, "mentor settings not saved", e)
+            }
         }
         val key = newSettings.apiKey
         if (key != (_local.value.keyCheck?.key ?: state.value.mentor.apiKey)) {
@@ -183,12 +194,17 @@ class SettingsViewModel(
     //------------------------------------------ Colors ------------------------------------------//
     /**
      * Saves [colors] (`null` for the system colors) and then leaves edit mode, so the screen
-     * reads the colors from the repository again.
+     * reads the colors from the repository again. If they cannot be saved, edit mode is kept,
+     * so the colors being edited are not lost and the user can try again.
      */
     private fun saveColorsAndStopEditing(colors: AppColors?) {
         viewModelScope.launch {
-            colorsRepository.save(colors)
-            stopEditingColors()
+            try {
+                colorsRepository.save(colors)
+                stopEditingColors()
+            } catch (e: PersistenceException) {
+                Log.w(logTag, "colors not saved", e)
+            }
         }
     }
 
@@ -255,6 +271,18 @@ class SettingsViewModel(
             apiKeyStatus = local.keyCheck?.status ?: ApiKeyStatus.NotChecked,
         )
     }
+
+    /**
+     * This flow, emitting [fallback] instead of failing when the saved value cannot be read.
+     * Only [PersistenceException]s are caught: any other exception is a bug and is rethrown.
+     * @param what What is being read, for the log.
+     */
+    private fun <T> Flow<T>.orOnPersistenceError(fallback: T, what: String): Flow<T> =
+        catch {
+            if (it !is PersistenceException) throw it
+            Log.w(logTag, "$what not read", it)
+            emit(fallback)
+        }
 
     /** The colors to show: the draft while editing, otherwise the saved ones. */
     private fun displayedColors(local: LocalSettingsState, savedColors: AppColors?): AppColors? =
