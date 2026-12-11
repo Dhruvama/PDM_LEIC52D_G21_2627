@@ -26,9 +26,17 @@ private const val LOG_TAG = "DroidMentor.TitleActivity"
  */
 class TitleActivity : ComponentActivity() {
 
+    /**
+     * The dependencies to be used.
+     */
+    private val dependencies: DependenciesContainer by lazy {
+        application as DependenciesContainer
+    }
+
     private val viewModel: TitleViewModel by viewModels {
         TitleViewModel.factory(
-            dependencies = application as DependenciesContainer,
+            sessionRepository = dependencies.sessionRepository,
+            chatRepository = dependencies.chatRepository,
             // Missing from the launcher's intent, so the session is only restored on launch
             restoreSession = intent.getBooleanExtra(EXTRA_RESTORE_SESSION, true),
         )

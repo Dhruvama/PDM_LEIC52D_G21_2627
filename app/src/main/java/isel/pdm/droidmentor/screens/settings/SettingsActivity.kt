@@ -16,8 +16,20 @@ private const val API_KEY_URL = "https://aistudio.google.com/apikey"
 
 class SettingsActivity : ComponentActivity() {
 
+    /**
+     * The dependencies to be used.
+     */
+    private val dependencies: DependenciesContainer by lazy {
+        application as DependenciesContainer
+    }
+
     private val viewModel: SettingsViewModel by viewModels {
-        SettingsViewModel.factory(application as DependenciesContainer)
+        SettingsViewModel.factory(
+            colorsRepository = dependencies.appColorsRepository,
+            mentorSettingsRepository = dependencies.mentorSettingsRepository,
+            credentialsRepository = dependencies.credentialsRepository,
+            apiKeyValidator = dependencies.apiKeyValidator,
+        )
     }
     private val logTag = buildLogTag(this::class.java.simpleName)
 

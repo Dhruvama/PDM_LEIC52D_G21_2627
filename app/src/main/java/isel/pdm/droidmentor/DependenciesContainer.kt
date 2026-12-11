@@ -18,8 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 /**
  * The application's dependencies, shared by every screen.
  *
- * Implemented by [DroidMentorApplication], which creates each instance once. ViewModels receive
- * it in their `factory` and take only the contracts they need.
+ * Implemented by [DroidMentorApplication], which creates each instance once. Each Activity
+ * obtains it from its `application` and passes its ViewModel's `factory` only the contracts that
+ * ViewModel needs.
  */
 interface DependenciesContainer {
 

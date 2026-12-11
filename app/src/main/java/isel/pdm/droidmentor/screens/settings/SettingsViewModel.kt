@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.CredentialsRepository
 import isel.pdm.droidmentor.adapters.datastore.MentorSettingsRepository
@@ -275,17 +274,25 @@ class SettingsViewModel(
         val KEY_CHECK_DEBOUNCE: Duration = 800.milliseconds
 
         /**
-         * Factory that gives the ViewModel the app's colors, mentor settings and credentials
-         * repositories, and the API key validator.
+         * Factory for creating instances of [SettingsViewModel].
+         * @param colorsRepository the app's custom colors.
+         * @param mentorSettingsRepository the mentor's settings.
+         * @param credentialsRepository where the API key is stored.
+         * @param apiKeyValidator checks the API key with the remote service.
          */
-        fun factory(dependencies: DependenciesContainer): ViewModelProvider.Factory =
+        fun factory(
+            colorsRepository: AppColorsRepository,
+            mentorSettingsRepository: MentorSettingsRepository,
+            credentialsRepository: CredentialsRepository,
+            apiKeyValidator: ApiKeyValidator,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     SettingsViewModel(
-                        colorsRepository = dependencies.appColorsRepository,
-                        mentorSettingsRepository = dependencies.mentorSettingsRepository,
-                        credentialsRepository = dependencies.credentialsRepository,
-                        apiKeyValidator = dependencies.apiKeyValidator,
+                        colorsRepository = colorsRepository,
+                        mentorSettingsRepository = mentorSettingsRepository,
+                        credentialsRepository = credentialsRepository,
+                        apiKeyValidator = apiKeyValidator,
                     )
                 }
             }

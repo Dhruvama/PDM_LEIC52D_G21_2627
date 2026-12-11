@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import isel.pdm.droidmentor.DependenciesContainer
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
 import isel.pdm.droidmentor.domain.history.ChatRepository
@@ -98,18 +97,21 @@ class TitleViewModel(
 
     companion object {
         /**
-         * Factory that gives the ViewModel the session and the chats.
+         * Factory for creating instances of [TitleViewModel].
+         * @param sessionRepository where the last active chat is stored.
+         * @param chatRepository used to check that the last active chat still exists.
          * @param restoreSession Whether to reopen the last active chat (see [TitleViewModel]).
          */
         fun factory(
-            dependencies: DependenciesContainer,
+            sessionRepository: SessionRepository,
+            chatRepository: ChatRepository,
             restoreSession: Boolean = true,
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     TitleViewModel(
-                        sessionRepository = dependencies.sessionRepository,
-                        chatRepository = dependencies.chatRepository,
+                        sessionRepository = sessionRepository,
+                        chatRepository = chatRepository,
                         restoreSession = restoreSession,
                     )
                 }
