@@ -11,6 +11,9 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlin.math.ceil
 
 
 /** Time between two steps of the reveal of a new reply. */
@@ -61,13 +64,18 @@ private suspend fun followArrivals(arrived: Flow<Int>, target: MutableStateFlow<
 private data class RevealState(val visible: Int, val pace: RevealPace) {
 
     /**
-     * The state after one step towards showing [arrived] characters. The pace is set again
-     * if more has arrived since it was set.
+     * The state after one step towards showing [arrived] characters, [elapsed] after the previous
+     * one. The pace is set again if more has arrived since it was set.
+     *
+     * A step shows the characters of the time that really passed: a step that runs late (e.g.
+     * because the main thread was busy drawing the screen) shows more, so the reveal keeps its
+     * pace in time instead of in steps.
      */
-    fun stepTowards(arrived: Int): RevealState {
+    fun stepTowards(arrived: Int, elapsed: Duration): RevealState {
         val newPace = if (arrived != pace.forLength) revealPaceFor(arrived, visible) else pace
+        val advance = ceil(newPace.charsPerStep * (elapsed / REVEAL_STEP)).toLong()
         return RevealState(
-            visible = minOf(arrived, visible + newPace.charsPerStep),
+            visible = minOf(arrived.toLong(), visible + advance).toInt(),
             pace = newPace,
         )
     }
@@ -91,9 +99,19 @@ private suspend fun StateFlow<RevealTarget>.awaitMoreThan(visible: Int): Int? {
  * [REVEAL_MAX_DURATION] to show (see [revealPaceFor]). A reply that arrives whole is thus revealed in
  * at most that time.
  *
+ * The pace follows the clock, not the number of steps: each step shows the characters of the time
+ * since the previous one (at least one [REVEAL_STEP]), so the reveal takes as long whether the
+ * screen is being drawn or not. The time spent waiting for more to arrive, once all that arrived
+ * is visible, does not count.
+ *
  * @param initiallyVisible How many characters are visible before the first step.
+ * @param timeSource The clock that measures the time between steps. Meant to be replaced in tests.
  */
-internal fun revealedLengths(arrived: Flow<Int>, initiallyVisible: Int = 0): Flow<Int> = channelFlow {
+internal fun revealedLengths(
+    arrived: Flow<Int>,
+    initiallyVisible: Int = 0,
+    timeSource: TimeSource = TimeSource.Monotonic,
+): Flow<Int> = channelFlow {
     val target = MutableStateFlow(RevealTarget(initiallyVisible, complete = false))
     launch { followArrivals(arrived, target) }
 
@@ -101,10 +119,18 @@ internal fun revealedLengths(arrived: Flow<Int>, initiallyVisible: Int = 0): Flo
         visible = initiallyVisible,
         pace = RevealPace(forLength = initiallyVisible, charsPerStep = REVEAL_MIN_CHARS_PER_STEP),
     )
+    // When the previous step was made; `null` when all that arrived was visible after it
+    var previousStep: TimeMark? = null
     while (true) {
         val arrivedLength = target.awaitMoreThan(reveal.visible) ?: break
-        reveal = reveal.stepTowards(arrivedLength)
+        val elapsed = previousStep?.elapsedNow()?.coerceAtLeast(REVEAL_STEP) ?: REVEAL_STEP
+        reveal = reveal.stepTowards(arrivedLength, elapsed)
+        previousStep = timeSource.markNow()
         send(reveal.visible)
-        if (reveal.visible < arrivedLength) delay(REVEAL_STEP)
+        if (reveal.visible < arrivedLength) {
+            delay(REVEAL_STEP)
+        } else {
+            previousStep = null   // caught up: waiting for more is not part of the reveal
+        }
     }
 }

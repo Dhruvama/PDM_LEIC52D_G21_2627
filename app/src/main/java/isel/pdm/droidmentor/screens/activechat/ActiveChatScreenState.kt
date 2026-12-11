@@ -1,8 +1,10 @@
 package isel.pdm.droidmentor.screens.activechat
 
 import android.net.Uri
+import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.chat.ChatMessage
-import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.domain.chat.RemoteServiceException
+import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 
 /** What the chat is doing. Mutually exclusive, like PuzzleScreenState in the course example. */
 sealed class ChatStatus {
@@ -27,8 +29,26 @@ sealed class ChatStatus {
         data class Regenerate(val messageId: Long) : RetryAction
     }
 
-    /** The last request failed for [reason]. */
-    data class Failed(val reason: FailureReason, val retry: RetryAction) : ChatStatus()
+    /**
+     * The last operation failed. Like the course example's error states, each case keeps the
+     * domain exception that caused it, and the screen chooses the message from it.
+     *
+     * @property error The exception that caused the failure.
+     * @property retry What retrying repeats.
+     */
+    sealed class Failed : ChatStatus() {
+        abstract val error: Exception
+        abstract val retry: RetryAction
+
+        /** The mentor could not be asked for a reply, or the reply failed, with [error]. */
+        data class Service(override val error: RemoteServiceException, override val retry: RetryAction) : Failed()
+
+        /** The messages could not be read, saved or deleted, with [error]. */
+        data class Storage(override val error: PersistenceException, override val retry: RetryAction) : Failed()
+
+        /** The attached image could not be copied, with [error]. */
+        data class Image(override val error: ImageUnavailableException, override val retry: RetryAction) : Failed()
+    }
 }
 
 /**

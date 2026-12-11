@@ -38,7 +38,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
-import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.NoConnectivityException
 import isel.pdm.droidmentor.domain.settings.ApiKeyRules
 import isel.pdm.droidmentor.screens.settings.ApiKeyStatus
 import isel.pdm.droidmentor.ui.components.ErrorBanner
@@ -215,7 +216,7 @@ private fun ApiKeyStatusRow(status: ApiKeyStatus, hasKey: Boolean, onCheckKey: (
 
         is ApiKeyStatus.Failed ->
             ErrorBanner(
-                message = failureMessage(status.reason, FailureContext.API_KEY_VALIDATION),
+                message = failureMessage(status.error, FailureContext.API_KEY_VALIDATION),
                 onRetryClick = onCheckKey,
                 modifier = modifier.clip(RoundedCornerShape(12.dp)),
             )
@@ -264,13 +265,13 @@ private fun GeminiConfigKeyValidPreview() {
 @Preview(widthDp = 400)
 @Composable
 private fun GeminiConfigKeyInvalidPreview() {
-    GeminiConfigKeyStatusPreview(ApiKeyStatus.Failed(FailureReason.INVALID_KEY))
+    GeminiConfigKeyStatusPreview(ApiKeyStatus.Failed(InvalidApiKeyException()))
 }
 
 @Preview(widthDp = 400)
 @Composable
 private fun GeminiConfigKeyOfflinePreview() {
-    GeminiConfigKeyStatusPreview(ApiKeyStatus.Failed(FailureReason.NO_CONNECTION))
+    GeminiConfigKeyStatusPreview(ApiKeyStatus.Failed(NoConnectivityException()))
 }
 
 @Composable

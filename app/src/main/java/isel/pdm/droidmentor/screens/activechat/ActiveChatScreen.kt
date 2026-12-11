@@ -28,13 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.screens.activechat.components.ChatInputComponent
 import isel.pdm.droidmentor.screens.activechat.components.ChatTopBarComponent
-import isel.pdm.droidmentor.screens.activechat.components.MessageListComponent
-import isel.pdm.droidmentor.ui.components.ErrorBanner
-import isel.pdm.droidmentor.ui.components.OfflineBanner
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
-import isel.pdm.droidmentor.domain.chat.FailureReason
-import isel.pdm.droidmentor.ui.errors.failureMessage
+import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.ui.components.animations.particlelogo.ParticleLogoColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
@@ -127,8 +124,9 @@ fun ActiveChatScreen(
 }
 
 /**
- * Draws the whole Active Chat screen from [state]: top bar, status banners, message list
- * and composer. Stateless: every user action is passed to [actions].
+ * Draws the frame of the Active Chat screen from [state]: top bar and composer. The body
+ * (status banners and message list) is drawn by [ActiveChatScreenView].
+ * Stateless: every user action is passed to [actions].
  *
  * @param state What the screen shows.
  * @param actions What happens when the user interacts with the screen.
@@ -159,35 +157,18 @@ private fun ActiveChatScreenContent(
                 onHistoryClick = actions::onHistory,
                 onSettingsClick = actions::onSettings,
             )
-            if (state.isOffline) {
-                OfflineBanner()
-            }
-            if (state.status is ChatStatus.Failed) {
-                ErrorBanner(
-                    message = failureMessage(state.status.reason),
-                    onRetryClick = actions::onRetry,
-                    onDismissClick = actions::onDismissError,
-                )
-            }
-            if (state.isLoadingMessages) {
-                // Empty while a saved chat is read, so the new-chat welcome doesn't flash. Takes the
-                // list's space, so the composer stays in place. No spinner: it would only flash too.
-                Box(modifier = Modifier.weight(1f))
-            } else {
-                MessageListComponent(
-                    messages = state.messages,
-                    isWaitingForReply = state.status is ChatStatus.Waiting,
-                    onEditMessage = actions::onEditMessage,
-                    onCopyMessage = actions::onCopyMessage,
-                    onRegenerateMessage = actions::onRegenerateMessage,
-                    onSuggestionClick = actions::onInputChange,
-                    assembleLogo = assembleLogo,
-                    logoColors = logoColors,
-                    editingMessageId = state.editingMessageId,
-                    streamingMessageId = state.streamingMessageId,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            ActiveChatScreenView(
+                state = state,
+                onEditMessage = actions::onEditMessage,
+                onCopyMessage = actions::onCopyMessage,
+                onRegenerateMessage = actions::onRegenerateMessage,
+                onSuggestionClick = actions::onInputChange,
+                onRetry = actions::onRetry,
+                onDismissError = actions::onDismissError,
+                assembleLogo = assembleLogo,
+                logoColors = logoColors,
+                modifier = Modifier.weight(1f),
+            )
             ChatInputComponent(
                 text = state.inputText,
                 onTextChange = actions::onInputChange,
@@ -300,7 +281,7 @@ private fun ActiveChatScreenOfflinePreview() {
 private fun ActiveChatScreenErrorPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(
-            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply)),
+            state = previewNormalState.copy(status = ChatStatus.Failed.Service(RateLimitedException(), ChatStatus.RetryAction.RequestReply)),
             actions = PreviewActions,
         )
     }
@@ -311,7 +292,7 @@ private fun ActiveChatScreenErrorPreview() {
 private fun ActiveChatScreenInvalidKeyPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(
-            state = previewNormalState.copy(status = ChatStatus.Failed(FailureReason.INVALID_KEY, ChatStatus.RetryAction.RequestReply)),
+            state = previewNormalState.copy(status = ChatStatus.Failed.Service(InvalidApiKeyException(), ChatStatus.RetryAction.RequestReply)),
             actions = PreviewActions,
         )
     }

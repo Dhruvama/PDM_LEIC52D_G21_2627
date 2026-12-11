@@ -13,7 +13,6 @@ import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
-import isel.pdm.droidmentor.domain.chat.FailureReason
 import isel.pdm.droidmentor.domain.chat.images.ImageStore
 import isel.pdm.droidmentor.domain.chat.images.ImageUnavailableException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
@@ -48,8 +47,8 @@ import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import androidx.core.net.toUri
+import androidx.lifecycle.ViewModelProvider
 import isel.pdm.droidmentor.replies.arrivedLength
-import isel.pdm.droidmentor.ui.errors.toFailureReason
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 
@@ -151,7 +150,7 @@ class ActiveChatScreenViewModel(
          */
         data object Loading : ObservedMessages
         data class Loaded(val messages: List<ChatMessage>) : ObservedMessages
-        data object Failed : ObservedMessages
+        data class Failed(val error: PersistenceException) : ObservedMessages
     }
 
     private val _local = MutableStateFlow(LocalState())
@@ -174,7 +173,7 @@ class ActiveChatScreenViewModel(
                 .catch { e ->
                     if (e !is PersistenceException) throw e
                     Log.w(logTag, "messages of chat $chatId cannot be read", e)
-                    emit(ObservedMessages.Failed)
+                    emit(ObservedMessages.Failed(e))
                 }
         }
         .stateIn(
@@ -292,14 +291,14 @@ class ActiveChatScreenViewModel(
                 storeImage(image)
             } catch (e: ImageUnavailableException) {
                 Log.w(logTag, "send failed: image not copied", e)
-                recoverUserInputMessage(text, image)
+                recoverUserInputMessage(text, image, ChatStatus.Failed.Image(e, ChatStatus.RetryAction.ResendComposer))
                 return@launch
             }
             val chatId = try {
                 saveUserMessage(text, storedImage)
             } catch (e: PersistenceException) {
                 Log.w(logTag, "send failed: message not saved", e)
-                recoverUserInputMessage(text, image)
+                recoverUserInputMessage(text, image, ChatStatus.Failed.Storage(e, ChatStatus.RetryAction.ResendComposer))
                 return@launch
             }
             requestReply(chatId)
@@ -353,7 +352,7 @@ class ActiveChatScreenViewModel(
     /**
      * Asks again for the mentor reply with the given [messageId]: it and every message after it
      * are deleted, and the chat before it is sent again.
-     * Offline, nothing is deleted and [FailureReason.NO_CONNECTION] is shown, so the reply is
+     * Offline, nothing is deleted and a [NoConnectivityException] is shown, so the reply is
      * not lost without a new one to replace it.
      * Ignored while waiting for a reply, or if the message is not a mentor message of this chat.
      * Relies on [state] being collected, which is the case when invoked from the UI.
@@ -378,14 +377,14 @@ class ActiveChatScreenViewModel(
         viewModelScope.launch {
             if (!isOnlineNow()) {
                 Log.d(logTag, "regenerateMessage failed: offline, nothing deleted")
-                updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.Regenerate(messageId))
+                updateStateAfterFailure(ChatStatus.Failed.Service(NoConnectivityException(), ChatStatus.RetryAction.Regenerate(messageId)))
                 return@launch
             }
             try {
                 messageRepository.deleteFrom(chatId, messageId)
             } catch (e: PersistenceException) {
                 Log.w(logTag, "regenerateMessage failed: reply not deleted", e)
-                updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.Regenerate(messageId))
+                updateStateAfterFailure(ChatStatus.Failed.Storage(e, ChatStatus.RetryAction.Regenerate(messageId)))
                 return@launch
             }
             requestReply(chatId)
@@ -445,7 +444,7 @@ class ActiveChatScreenViewModel(
      * [newText] and its image [newImage] (none, if `null`), every message after it is deleted,
      * and the mentor is asked to reply again (see [MessageRepository.rewrite]).
      * Offline, nothing is rewritten (the messages after it would be lost without new replies):
-     * it stays in edit mode and [FailureReason.NO_CONNECTION] is shown.
+     * it stays in edit mode and a [NoConnectivityException] is shown.
      */
     private fun rewriteFrom(messageId: Long, newText: String, newImage: Uri?) {
         // Editing is only possible in a saved chat, so there is always an id here
@@ -454,7 +453,7 @@ class ActiveChatScreenViewModel(
         viewModelScope.launch {
             if (!isOnlineNow()) {
                 Log.d(logTag, "rewrite failed: offline, nothing rewritten")
-                updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.ResendComposer)
+                updateStateAfterFailure(ChatStatus.Failed.Service(NoConnectivityException(), ChatStatus.RetryAction.ResendComposer))
                 return@launch
             }
             val storedImage = try {
@@ -462,7 +461,7 @@ class ActiveChatScreenViewModel(
             } catch (e: ImageUnavailableException) {
                 // Stays in edit mode with the text and the image, so the user can send it again
                 Log.w(logTag, "rewrite failed: image not copied", e)
-                updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.ResendComposer)
+                updateStateAfterFailure(ChatStatus.Failed.Image(e, ChatStatus.RetryAction.ResendComposer))
                 return@launch
             }
             val rewritten = try {
@@ -470,7 +469,7 @@ class ActiveChatScreenViewModel(
             } catch (e: PersistenceException) {
                 // Stays in edit mode with the text, so the user can send it again
                 Log.w(logTag, "rewrite failed", e)
-                updateStateAfterFailure(FailureReason.UNKNOWN, ChatStatus.RetryAction.ResendComposer)
+                updateStateAfterFailure(ChatStatus.Failed.Storage(e, ChatStatus.RetryAction.ResendComposer))
                 return@launch
             }
             finishEditing()
@@ -524,18 +523,9 @@ class ActiveChatScreenViewModel(
         return chatId
     }
 
-    /** Puts the unsaved message back in the composer, so the user doesn't lose it, and shows the error. */
-    private fun recoverUserInputMessage(text: String, image: Uri?) {
-        _local.update {
-            it.copy(
-                inputText = text,
-                attachedImage = image,
-                status = ChatStatus.Failed(
-                    FailureReason.UNKNOWN,
-                    ChatStatus.RetryAction.ResendComposer,
-                ),
-            )
-        }
+    /** Puts the unsaved message back in the composer, so the user doesn't lose it, and shows [failure]. */
+    private fun recoverUserInputMessage(text: String, image: Uri?, failure: ChatStatus.Failed) {
+        _local.update { it.copy(inputText = text, attachedImage = image, status = failure) }
     }
 
     /** Makes the chat with the given [chatId] the current one, which starts observing its messages. */
@@ -576,13 +566,13 @@ class ActiveChatScreenViewModel(
      * or [ChatStatus.Failed] if it fails.
      *
      * The connectivity is checked first: offline, nothing is asked and
-     * [FailureReason.NO_CONNECTION] is shown, with a retry that asks again.
+     * a [NoConnectivityException] is shown, with a retry that asks again.
      */
     private suspend fun requestReply(chatId: Long) {
         _local.update { it.copy(status = ChatStatus.Waiting) }
         if (!isOnlineNow()) {
             Log.d(logTag, "reply not asked: offline")
-            updateStateAfterFailure(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.RequestReply)
+            updateStateAfterFailure(ChatStatus.Failed.Service(NoConnectivityException(), ChatStatus.RetryAction.RequestReply))
             return
         }
         followReply(replyStreamer.start(chatId))
@@ -660,10 +650,21 @@ class ActiveChatScreenViewModel(
         _local.update { it.copy(revealing = null) }
     }
 
-    /** Shows that the reply failed with [cause], with a retry that asks for it again. */
+    /**
+     * Shows that the reply failed with [cause], with a retry that asks for it again.
+     * The [replyStreamer] only fails with a [RemoteServiceException] or a [PersistenceException];
+     * any other exception is a bug, so it is thrown again.
+     */
     private fun showReplyFailed(cause: Exception) {
         stopRevealing()
-        updateStateAfterFailure(cause.toReplyFailureReason(), ChatStatus.RetryAction.RequestReply)
+        val retry = ChatStatus.RetryAction.RequestReply
+        updateStateAfterFailure(
+            when (cause) {
+                is RemoteServiceException -> ChatStatus.Failed.Service(cause, retry)
+                is PersistenceException -> ChatStatus.Failed.Storage(cause, retry)
+                else -> throw cause
+            }
+        )
     }
 
     /** The length of the reply each time more of it arrives, until it ends. */
@@ -675,9 +676,9 @@ class ActiveChatScreenViewModel(
 
     //------------------------------------------------–-------------------------------------------//
 
-    /** Shows the error banner: the last operation failed for [reason], and retrying does [retry]. */
-    private fun updateStateAfterFailure(reason: FailureReason, retry: ChatStatus.RetryAction) {
-        _local.update { it.copy(status = ChatStatus.Failed(reason, retry)) }
+    /** Shows the error banner for [failure]: the last operation failed, and retrying does its retry action. */
+    private fun updateStateAfterFailure(failure: ChatStatus.Failed) {
+        _local.update { it.copy(status = failure) }
     }
 
     /**
@@ -694,7 +695,7 @@ class ActiveChatScreenViewModel(
             inputText = local.inputText,
             attachedImage = local.attachedImage,
             status = if (messages is ObservedMessages.Failed) {
-                ChatStatus.Failed(reason = FailureReason.UNKNOWN, retry = ChatStatus.RetryAction.ReloadMessages)
+                ChatStatus.Failed.Storage(messages.error, ChatStatus.RetryAction.ReloadMessages)
             } else { local.status },
             isOffline = !online,
             editingMessageId = local.editing?.messageId,
@@ -729,19 +730,27 @@ class ActiveChatScreenViewModel(
          * connectivity observer, the store of the images' copies and its saved state.
          * @param chatId The saved chat to open, or `null` for a new chat.
          */
-        fun factory(dependencies: DependenciesContainer, chatId: Long? = null) = viewModelFactory {
-            initializer {
-                ActiveChatScreenViewModel(
-                    chatRepository = dependencies.chatRepository,
-                    messageRepository = dependencies.messageRepository,
-                    replyStreamer = dependencies.replyStreamer,
-                    connectivityObserver = dependencies.connectivityObserver,
-                    imageStore = dependencies.imageStore,
-                    savedState = createSavedStateHandle(),
-                    initialChatId = chatId,
-                )
+        fun factory(
+            chatRepository: ChatRepository,
+            messageRepository: MessageRepository,
+            replyStreamer: ReplyStreamer,
+            connectivityObserver: ConnectivityObserver,
+            imageStore: ImageStore,
+            chatId: Long? = null
+        ): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    ActiveChatScreenViewModel(
+                        chatRepository = chatRepository,
+                        messageRepository = messageRepository,
+                        replyStreamer = replyStreamer,
+                        connectivityObserver = connectivityObserver,
+                        imageStore = imageStore,
+                        savedState = createSavedStateHandle(),
+                        initialChatId = chatId,
+                    )
+                }
             }
-        }
     }
 }
 
@@ -750,11 +759,4 @@ private fun Uri.toJavaUri(): URI = URI.create(toString())
 
 /** This domain java.net.URI as the Android Uri used by the screen. */
 private fun URI.toAndroidUri(): Uri = toString().toUri()
-
-/**
- * The reason shown to the user for this failure of a reply: a service failure gives its reason,
- * a storage failure (or anything else) [FailureReason.UNKNOWN].
- */
-private fun Exception.toReplyFailureReason(): FailureReason =
-    if (this is RemoteServiceException) toFailureReason() else FailureReason.UNKNOWN
 

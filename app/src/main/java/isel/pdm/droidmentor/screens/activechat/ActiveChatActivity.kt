@@ -34,8 +34,19 @@ import isel.pdm.droidmentor.ui.components.LocalImageLoader
  */
 class ActiveChatActivity : ComponentActivity() {
 
+    private val dependencies: DependenciesContainer by lazy {
+        application as DependenciesContainer
+    }
+
     private val viewModel: ActiveChatScreenViewModel by viewModels {
-        ActiveChatScreenViewModel.factory(application as DependenciesContainer, chatId)
+        ActiveChatScreenViewModel.factory(
+            chatRepository = dependencies.chatRepository,
+            messageRepository = dependencies.messageRepository,
+            replyStreamer = dependencies.replyStreamer,
+            connectivityObserver = dependencies.connectivityObserver,
+            imageStore = dependencies.imageStore,
+            chatId
+        )
     }
 
     /** The saved chat to open, from the intent, or `null` for a new chat. */

@@ -28,7 +28,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
-import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.ModelUnavailableException
+import isel.pdm.droidmentor.domain.chat.NoConnectivityException
+import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
+import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
+import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
 import isel.pdm.droidmentor.ui.errors.failureMessage
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.ColorPair
@@ -226,7 +232,7 @@ private fun ErrorBannerDarkPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
             ErrorBanner(
-                message = failureMessage(FailureReason.RATE_LIMITED),
+                message = failureMessage(RateLimitedException()),
                 onRetryClick = { },
                 onDismissClick = { },
             )
@@ -240,7 +246,7 @@ private fun ErrorBannerLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
             ErrorBanner(
-                message = failureMessage(FailureReason.RATE_LIMITED),
+                message = failureMessage(RateLimitedException()),
                 onRetryClick = { },
                 onDismissClick = { },
             )
@@ -254,7 +260,7 @@ private fun ErrorBannerLightPreview() {
 private fun ErrorBannerWithoutButtonsPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
-            ErrorBanner(message = failureMessage(FailureReason.INVALID_KEY))
+            ErrorBanner(message = failureMessage(InvalidApiKeyException()))
         }
     }
 }
@@ -268,8 +274,8 @@ private fun ErrorBannerAllReasonsPreview() {
             modifier = Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FailureReason.entries.forEach { reason ->
-                ErrorBanner(message = failureMessage(reason), onRetryClick = { }, onDismissClick = { })
+            previewServiceFailures.forEach { error ->
+                ErrorBanner(message = failureMessage(error), onRetryClick = { }, onDismissClick = { })
             }
         }
     }
@@ -323,12 +329,23 @@ private fun StatusBannersPreviewContent() {
     ) {
         OfflineBanner()
         ErrorBanner(
-            message = failureMessage(FailureReason.RATE_LIMITED),
+            message = failureMessage(RateLimitedException()),
             onRetryClick = { },
             onDismissClick = { },
         )
     }
 }
+
+/** One failure of each kind of the remote service. */
+private val previewServiceFailures = listOf(
+    RateLimitedException(),
+    ServiceUnavailableException(),
+    RequestTimeoutException(),
+    InvalidApiKeyException(),
+    NoConnectivityException(),
+    ModelUnavailableException(),
+    UnexpectedServiceException(),
+)
 
 private val previewRedTheme = AppColors(
     top = ColorPair(Color(0xFFE53935)),

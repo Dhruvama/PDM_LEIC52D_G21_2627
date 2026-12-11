@@ -12,9 +12,9 @@ import isel.pdm.droidmentor.adapters.fakes.FakeMessageRepository
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
-import isel.pdm.droidmentor.domain.chat.FailureReason
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
+import isel.pdm.droidmentor.domain.chat.NoConnectivityException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatSummary
@@ -46,9 +46,13 @@ import org.junit.Before
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Behaviour of [ActiveChatScreenViewModel] with the fakes: sending, failures and retry, editing
@@ -198,7 +202,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertFailedWith<RateLimitedException>(ChatStatus.RetryAction.RequestReply, vm.current.status)
         assertEquals(listOf(Author.USER), vm.current.messages.map { it.author })
     }
 
@@ -210,7 +214,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.INVALID_KEY, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertFailedWith<InvalidApiKeyException>(ChatStatus.RetryAction.RequestReply, vm.current.status)
     }
 
     @Test
@@ -251,7 +255,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.UNKNOWN, ChatStatus.RetryAction.ResendComposer), vm.current.status)
+        assertFailedWith<RecoverablePersistenceException>(ChatStatus.RetryAction.ResendComposer, vm.current.status)
         assertEquals("Hello", vm.current.inputText)
         assertTrue(vm.current.messages.isEmpty())
     }
@@ -430,7 +434,7 @@ class ActiveChatScreenViewModelTests {
         connectivity.online.value = false // After sending, before the reply is asked
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertFailedWith<NoConnectivityException>(ChatStatus.RetryAction.RequestReply, vm.current.status)
         assertTrue(llm.histories.isEmpty())
         assertEquals(listOf(Author.USER), vm.current.messages.map { it.author }) // Kept offline
 
@@ -454,7 +458,7 @@ class ActiveChatScreenViewModelTests {
         vm.regenerateMessage(reply.id)
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.NO_CONNECTION, ChatStatus.RetryAction.Regenerate(reply.id)), vm.current.status)
+        assertFailedWith<NoConnectivityException>(ChatStatus.RetryAction.Regenerate(reply.id), vm.current.status)
         assertEquals(reply, vm.current.messages.last())
     }
 
@@ -528,6 +532,38 @@ class ActiveChatScreenViewModelTests {
     }
 
     @Test
+    fun `revealedLengths whose steps run late still takes at most the maximum duration`() = runTest(dispatcher) {
+        // Every step runs 100 ms after the previous one, as when the main thread is busy drawing
+        val lateStep = 100.milliseconds
+        val lateClock = object : TimeSource {
+            override fun markNow() = object : TimeMark {
+                override fun elapsedNow() = lateStep
+            }
+        }
+
+        val lengths = revealedLengths(flowOf(10_000), timeSource = lateClock).toList()
+
+        assertEquals(10_000, lengths.last())
+        assertTrue(lateStep * (lengths.size - 1) <= REVEAL_MAX_DURATION)
+    }
+
+    @Test
+    fun `revealedLengths does not count the wait for more as reveal time`() = runTest(dispatcher) {
+        val arrived = flow {
+            emit(10)
+            delay(1000)
+            emit(30)
+        }
+
+        val lengths = revealedLengths(arrived, timeSource = testScheduler.timeSource).toList()
+
+        // The second piece is revealed gradually, not shown at once for the second waited
+        val afterFirst = lengths.dropWhile { it <= 10 }
+        assertTrue(afterFirst.size > 1)
+        assertEquals(30, afterFirst.last())
+    }
+
+    @Test
     fun `revealedLengths starts after the part already visible`() = runTest(dispatcher) {
         val lengths = revealedLengths(flowOf(8), initiallyVisible = 5).toList()
 
@@ -564,7 +600,7 @@ class ActiveChatScreenViewModelTests {
         vm.type("Hello")
         advanceUntilIdle()
 
-        assertEquals(ChatStatus.Failed(FailureReason.RATE_LIMITED, ChatStatus.RetryAction.RequestReply), vm.current.status)
+        assertFailedWith<RateLimitedException>(ChatStatus.RetryAction.RequestReply, vm.current.status)
         assertEquals(listOf(Author.USER), vm.current.messages.map { it.author })
         assertNull(vm.current.streamingMessageId)
 
@@ -645,4 +681,14 @@ class ActiveChatScreenViewModelTests {
         assertEquals(listOf(Author.USER, Author.MENTOR), vm.current.messages.map { it.author })
         assertEquals(messages.messages(chatId).first().last().text, vm.current.messages.last().text)
     }
+}
+
+/**
+ * Asserts that [status] is a failure caused by an [E], whose retry does [retry]. The exceptions
+ * are compared by type, since two instances are never equal.
+ */
+private inline fun <reified E : Exception> assertFailedWith(retry: ChatStatus.RetryAction, status: ChatStatus) {
+    val failed = assertIs<ChatStatus.Failed>(status)
+    assertIs<E>(failed.error)
+    assertEquals(retry, failed.retry)
 }

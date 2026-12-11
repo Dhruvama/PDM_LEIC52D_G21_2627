@@ -1,6 +1,7 @@
 package isel.pdm.droidmentor.screens.settings
 
-import isel.pdm.droidmentor.domain.chat.FailureReason
+import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.ui.theme.AppColors
 
@@ -19,10 +20,10 @@ sealed interface ApiKeyStatus {
     data object Valid : ApiKeyStatus
 
     /**
-     * The key could not be confirmed, for [reason]: rejected by Gemini
-     * ([FailureReason.INVALID_KEY]), or Gemini could not be asked (offline, rate limit, ...).
+     * The key could not be confirmed, with [error]: rejected by Gemini
+     * ([InvalidApiKeyException]), or Gemini could not be asked (offline, rate limit, ...).
      */
-    data class Failed(val reason: FailureReason) : ApiKeyStatus
+    data class Failed(val error: RemoteServiceException) : ApiKeyStatus
 }
 
 /**

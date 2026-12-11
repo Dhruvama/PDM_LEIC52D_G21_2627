@@ -14,7 +14,6 @@ import isel.pdm.droidmentor.domain.chat.ApiKeyValidator
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.settings.ApiKeyRules
 import isel.pdm.droidmentor.domain.settings.MentorSettings
-import isel.pdm.droidmentor.ui.errors.toFailureReason
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
@@ -229,7 +228,7 @@ class SettingsViewModel(
             } catch (e: RemoteServiceException) {
                 // The exception never carries the key, so it can be logged
                 Log.w(logTag, "API key check failed", e)
-                ApiKeyStatus.Failed(e.toFailureReason())
+                ApiKeyStatus.Failed(e)
             }
             _local.update { it.copy(keyCheck = KeyCheck(key, status)) }
         }
