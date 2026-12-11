@@ -40,6 +40,10 @@ import isel.pdm.droidmentor.adapters.images.SchemeImageSource
 import isel.pdm.droidmentor.adapters.images.cachingImageLoader
 import isel.pdm.droidmentor.domain.settings.toSystemInstruction
 import isel.pdm.droidmentor.images.ImageLoader
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import isel.pdm.droidmentor.adapters.datastore.DataStoreAppColorsRepository
 import isel.pdm.droidmentor.ui.theme.AppColorsRepository
 import java.io.File
 
@@ -53,6 +57,16 @@ private const val IMAGES_DIRECTORY = "images"
 class DroidMentorApplication : DependenciesContainer, Application() {
 
     private val logTag = buildLogTag(this::class.java.simpleName)
+
+    /**
+     * The data store where the user's colors are kept (file datastore/theme.preferences_pb).
+     * DataStore requires a single instance per file, which holds because there is a single
+     * application instance per process. Not excluded from backups: the colors are not sensitive.
+     */
+    private val themeDataStore: DataStore<Preferences> by preferencesDataStore(
+        name = "theme",
+        corruptionHandler = DataStoreAppColorsRepository.corruptionHandler
+    )
 
     /**
      * The app's database, with the saved chats and their messages. Created once, on first use,
@@ -132,7 +146,7 @@ class DroidMentorApplication : DependenciesContainer, Application() {
 
     /** Colors chosen by the user. */
     override val appColorsRepository: AppColorsRepository by lazy {
-        AppColorsRepository(settingsDataStore)
+        DataStoreAppColorsRepository(themeDataStore)
     }
 
     /**
