@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
  * Contract for repositories that keep the user's saved chats.
  *
  * Storage failures surface only as [PersistenceException]: thrown by the suspend functions
- * and emitted as the error of [chats].
+ * and emitted as the error of [chats] and [search].
  */
 interface ChatRepository {
     /**
@@ -17,7 +17,16 @@ interface ChatRepository {
     val chats: Flow<List<ChatSummary>>
 
     /**
-     * Creates a new chat, titled from [firstMessage].
+     * The saved chats whose title or any of their messages contains [query], most recent first.
+     * The query is trimmed, and a blank one matches every chat. Case is ignored, at least for
+     * ASCII letters. Emits again whenever the chats or their messages change.
+     * Fails with a [PersistenceException] if the chats cannot be read.
+     */
+    fun search(query: String): Flow<List<ChatSummary>>
+
+    /**
+     * Creates a new chat, titled from [firstMessage]. Ids are never reused, not even those of
+     * deleted chats.
      * @return The id of the created chat.
      * @throws PersistenceException If the chat cannot be saved.
      */

@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -166,6 +167,20 @@ class RoomChatRepositoryTest {
 
         // Assert
         assertEquals(listOf(id), sut.chats.first().map { it.id })
+    }
+
+    @Test
+    fun id_of_the_most_recent_deleted_chat_is_not_reused() = runTest {
+        // Arrange - Without AUTOINCREMENT, SQLite would give the deleted rowid to the next row
+        sut.create("first")
+        val deleted = sut.create("second")
+        sut.delete(deleted)
+
+        // Act
+        val created = sut.create("third")
+
+        // Assert
+        assertNotEquals(deleted, created)
     }
 
     // Searching

@@ -11,6 +11,7 @@ import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.domain.history.ChatRepository
+import isel.pdm.droidmentor.domain.history.matches
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.SEARCH_QUERY_KEY
 import isel.pdm.droidmentor.screens.chathistory.ChatHistoryScreenViewModel.Companion.STOP_TIMEOUT
 import kotlinx.coroutines.CompletableDeferred
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -109,7 +111,7 @@ class ChatHistoryScreenViewModelTest {
 
     /** The ids of the chats the screen is showing; fails if it is not showing a list. */
     private fun ChatHistoryScreenViewModel.shownIds(): List<Long> =
-        assertIs<ChatHistoryScreenState.Loaded>(state.value).visibleChats.map { it.id }
+        assertIs<ChatHistoryScreenState.Loaded>(state.value).chats.map { it.id }
 
     // Loading
 
@@ -144,7 +146,6 @@ class ChatHistoryScreenViewModelTest {
         // Assert
         val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
         assertEquals(SAMPLE_CHATS, state.chats)
-        assertEquals(SAMPLE_CHATS, state.visibleChats)
         assertEquals("", state.searchQuery)
     }
 
@@ -299,7 +300,7 @@ class ChatHistoryScreenViewModelTest {
     // Search
 
     @Test
-    fun `search shows only the chats that match, keeping every chat`() = runTest {
+    fun `search shows only the chats that match`() = runTest {
         // Arrange
         val viewModel = createViewModel()
 
@@ -309,8 +310,67 @@ class ChatHistoryScreenViewModelTest {
         // Assert
         val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
         assertEquals("viewmodel", state.searchQuery)
-        assertEquals(listOf(VIEW_MODELS.id), state.visibleChats.map { it.id })
-        assertEquals(SAMPLE_CHATS, state.chats)
+        assertEquals(listOf(VIEW_MODELS.id), state.chats.map { it.id })
+    }
+
+    @Test
+    fun `search is done by the repository, which finds chats by any of their messages`() = runTest {
+        // Arrange - "suspensa" is only in an older message of the ViewModel chat
+        val searchingRepository = ControlledChatRepository(
+            SAMPLE_CHATS,
+            olderMessages = mapOf(VIEW_MODELS.id to listOf("Uma função pode ficar suspensa")),
+        )
+        val viewModel = createViewModel(chatRepo = searchingRepository)
+
+        // Act
+        viewModel.onSearchQueryChange("suspensa")
+
+        // Assert - The coroutines chat matches by its last message, the ViewModel one by an older one
+        assertEquals(listOf("suspensa"), searchingRepository.searches.filter { it.isNotBlank() })
+        assertEquals(listOf(COROUTINES.id, VIEW_MODELS.id), viewModel.shownIds())
+    }
+
+    @Test
+    fun `search that matches nothing shows no results instead of the empty history`() = runTest {
+        // Arrange
+        val viewModel = createViewModel()
+
+        // Act
+        viewModel.onSearchQueryChange("elden ring")
+
+        // Assert
+        val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
+        assertEquals("elden ring", state.searchQuery)
+        assertTrue(state.chats.isEmpty())
+    }
+
+    @Test
+    fun `clearing the search shows every chat again`() = runTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.onSearchQueryChange("viewmodel")
+
+        // Act
+        viewModel.onSearchQueryChange("")
+
+        // Assert
+        assertEquals(SAMPLE_IDS, viewModel.shownIds())
+    }
+
+    @Test
+    fun `the chats of the previous search are kept while the new one is read`() = runTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.onSearchQueryChange("viewmodel")
+
+        // Act - The next search takes a while
+        repository.outcome = Outcome.NEVER_EMITS
+        viewModel.onSearchQueryChange("coroutine")
+
+        // Assert - No loading in between: the previous results stay, with their query
+        val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
+        assertEquals("viewmodel", state.searchQuery)
+        assertEquals(listOf(VIEW_MODELS.id), state.chats.map { it.id })
     }
 
     @Test
@@ -349,7 +409,7 @@ class ChatHistoryScreenViewModelTest {
         // Assert
         val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
         assertEquals("lazycolumn", state.searchQuery)
-        assertEquals(listOf(UNTITLED.id), state.visibleChats.map { it.id })
+        assertEquals(listOf(UNTITLED.id), state.chats.map { it.id })
     }
 
     @Test
@@ -366,7 +426,7 @@ class ChatHistoryScreenViewModelTest {
         // Assert - The chat that shows up afterwards is not filtered out
         val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
         assertEquals("", state.searchQuery)
-        assertEquals(listOf(VIEW_MODELS.id), state.visibleChats.map { it.id })
+        assertEquals(listOf(VIEW_MODELS.id), state.chats.map { it.id })
         assertTrue(savedStateHandle.get<String>(SEARCH_QUERY_KEY).isNullOrEmpty())
     }
 
@@ -423,7 +483,7 @@ class ChatHistoryScreenViewModelTest {
         // Assert
         val state = assertIs<ChatHistoryScreenState.Loaded>(viewModel.state.value)
         assertEquals("o", state.searchQuery)
-        assertTrue(state.visibleChats.none { it.id == VIEW_MODELS.id })
+        assertTrue(state.chats.none { it.id == VIEW_MODELS.id })
     }
 
     @Test
@@ -565,22 +625,6 @@ class ChatHistoryScreenViewModelTest {
     }
 
     @Test
-    fun `a new chat that reuses the id of a deleted one is shown`() = runTest {
-        // Arrange
-        val viewModel = createViewModel()
-        viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
-        repository.completeDelete()
-
-        // Act - e.g. Room reuses the id of the last row deleted
-        val newChat = VIEW_MODELS.copy(title = "Novo", lastUpdatedMillis = 4_000L)
-        repository.put(newChat)
-
-        // Assert
-        assertEquals(listOf(newChat.id, COROUTINES.id, UNTITLED.id), viewModel.shownIds())
-    }
-
-    @Test
     fun `failed deletion shows the chat again and reports it`() = runTest {
         // Arrange
         val viewModel = createViewModel()
@@ -665,13 +709,30 @@ private enum class Outcome { EMITS, FAILS, NEVER_EMITS }
  * A [ChatRepository] implementation whose observation of the chats can be made to fail or
  * to never emit, and whose deletions only complete when told so by tests, in the order they were
  * requested. The chats are listed in the order they are kept: tests give them most recent first.
- * @param outcome The outcome of subsequent observations of [chats]. It can be changed afterward
- * (e.g. to simulate a recovery).
+ * @param outcome The outcome of subsequent observations of [chats] (and of [search], which
+ * observes them). It can be changed afterward (e.g. to simulate a recovery).
+ * @param olderMessages The text of the messages before the last one of each chat, which [search]
+ * also looks in, as a repository that keeps the messages does.
  */
 private class ControlledChatRepository(
     initialChats: List<ChatSummary>,
     var outcome: Outcome = Outcome.EMITS,
+    private val olderMessages: Map<Long, List<String>> = emptyMap(),
 ) : ChatRepository {
+
+    /** The queries searched, in the order they were. */
+    val searches = mutableListOf<String>()
+
+    override fun search(query: String): Flow<List<ChatSummary>> {
+        searches += query
+        val trimmed = query.trim()
+        return chats.map { list ->
+            list.filter { chat ->
+                chat.matches(trimmed) ||
+                        olderMessages[chat.id].orEmpty().any { it.contains(trimmed, ignoreCase = true) }
+            }
+        }
+    }
 
     private val saved = MutableStateFlow(initialChats)
 

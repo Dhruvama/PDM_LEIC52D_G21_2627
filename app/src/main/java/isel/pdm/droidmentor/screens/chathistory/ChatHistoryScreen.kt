@@ -31,6 +31,7 @@ import isel.pdm.droidmentor.screens.chathistory.components.NewChatButton
 import isel.pdm.droidmentor.screens.chathistory.components.UndoDeleteSnackbarEffect
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
+import isel.pdm.droidmentor.domain.history.matches
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
@@ -88,7 +89,8 @@ fun ChatHistoryScreen(
  * @param undoableChat The chat whose deletion can still be undone; `null` if there is none.
  * @param deleteFailure A chat that could not be deleted, to report in a snackbar; `null` if none.
  * @param onBackClick Called when the user taps the back button.
- * @param onSearchChange Called with the new text whenever the user types in the search field.
+ * @param onSearchChange Called with the new query, trimmed, once the user stops typing in the
+ * search field (debounced) or clears it.
  * @param onChatClick Called with the chat the user tapped, to open it.
  * @param onDeleteChat Called with the chat the user confirmed they want to delete.
  * @param onUndoDelete Called when the user taps "Undo" in the snackbar.
@@ -129,7 +131,7 @@ private fun ChatHistoryScreenContent(
     var chatToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
     DeleteChatConfirmation(
         chatId = chatToDeleteId,
-        chats = (state as? ChatHistoryScreenState.Loaded)?.visibleChats.orEmpty(),
+        chats = (state as? ChatHistoryScreenState.Loaded)?.chats.orEmpty(),
         onConfirm = { chat ->
             chatToDeleteId = null
             onDeleteChat(chat)
@@ -150,10 +152,12 @@ private fun ChatHistoryScreenContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ChatHistoryTopBar(onBackClick = onBackClick)
                 if (state is ChatHistoryScreenState.Loaded) {
+                    // Debounces the typing: the view model only gets the query once the user
+                    // pauses. If the field comes back (e.g. after an error), it shows the query
                     ChatSearchField(
-                        query = state.searchQuery,
+                        initialQuery = state.searchQuery,
                         onQueryChange = onSearchChange,
-                        matchCount = state.visibleChats.size,
+                        matchCount = state.chats.size.takeIf { state.searchQuery.isNotBlank() },
                         modifier = Modifier
                             .widthIn(max = CONTENT_MAX_WIDTH)
                             .fillMaxWidth()
@@ -223,13 +227,11 @@ private fun ChatHistoryScreenLoadingPreview() =
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
 @Composable
-private fun ChatHistoryScreenSearchPreview() =
-    PreviewContent(previewNormalState.copy(searchQuery = "compose"))
+private fun ChatHistoryScreenSearchPreview() = PreviewContent(previewSearchState("compose"))
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
 @Composable
-private fun ChatHistoryScreenNoResultsPreview() =
-    PreviewContent(previewNormalState.copy(searchQuery = "elden ring"))
+private fun ChatHistoryScreenNoResultsPreview() = PreviewContent(previewSearchState("elden ring"))
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
 @Composable
@@ -251,10 +253,11 @@ private fun ChatHistoryScreenInteractivePreview() {
         var chats by remember { mutableStateOf(previewChats) }
         var searchQuery by remember { mutableStateOf("") }
         var undoableChat by remember { mutableStateOf<ChatSummary?>(null) }
-        val shown = chats.filter { it != undoableChat }
+        // Searches only the title and the last message, as a preview has no messages
+        val shown = chats.filter { it != undoableChat && it.matches(searchQuery) }
         ChatHistoryScreenContent(
             state =
-                if (shown.isEmpty()) ChatHistoryScreenState.Empty
+                if (shown.isEmpty() && searchQuery.isBlank()) ChatHistoryScreenState.Empty
                 else ChatHistoryScreenState.Loaded(shown, searchQuery),
             undoableChat = undoableChat,
             deleteFailure = null,
@@ -322,3 +325,7 @@ private val previewChats = listOf(
 )
 
 private val previewNormalState = ChatHistoryScreenState.Loaded(chats = previewChats)
+
+/** The state after searching [query] among the preview chats, by title and last message. */
+private fun previewSearchState(query: String) =
+    ChatHistoryScreenState.Loaded(previewChats.filter { it.matches(query) }, query)

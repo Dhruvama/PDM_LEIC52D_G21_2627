@@ -89,13 +89,13 @@ internal fun ChatHistoryScreenView(
         )
 
         is ChatHistoryScreenState.Loaded ->
-            if (state.visibleChats.isEmpty()) {
+            if (state.chats.isEmpty()) {
                 NoResults(query = state.searchQuery.trim(), modifier = body)
             } else {
                 // The list goes under the navigation bar (edge-to-edge), so the
                 // padding goes inside it instead of around it
                 ChatList(
-                    chats = state.visibleChats,
+                    chats = state.chats,
                     onChatClick = onChatClick,
                     onDeleteClick = onDeleteClick,
                     contentPadding = contentPadding,
@@ -186,7 +186,7 @@ private fun ChatHistoryScreenViewLoadedLightPreview() = PreviewContent(previewLo
 @Preview(widthDp = 400, heightDp = 700)
 @Composable
 private fun ChatHistoryScreenViewNoResultsPreview() =
-    PreviewContent(previewLoadedState.copy(searchQuery = "elden ring"))
+    PreviewContent(ChatHistoryScreenState.Loaded(chats = emptyList(), searchQuery = "elden ring"))
 
 private val previewNow = System.currentTimeMillis()
 

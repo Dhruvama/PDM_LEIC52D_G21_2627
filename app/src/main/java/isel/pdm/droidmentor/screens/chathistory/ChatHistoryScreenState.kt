@@ -2,7 +2,6 @@ package isel.pdm.droidmentor.screens.chathistory
 
 import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.history.ChatSummary
-import isel.pdm.droidmentor.domain.history.matches
 
 /**
  * Everything the Chat History screen displays, held by [ChatHistoryScreenViewModel].
@@ -19,16 +18,21 @@ sealed class ChatHistoryScreenState {
     /**
      * There are saved chats.
      *
-     * @property chats Every saved chat, most recent first. Never empty.
-     * @property searchQuery Text currently typed in the search field.
+     * @property chats The saved chats that match [searchQuery] (every one if it is blank), most
+     * recent first. Only empty while searching, when none match.
+     * @property searchQuery The query [chats] were searched with; blank if there is no search. It
+     * may lag behind the text in the search field, which only reaches the view model once the
+     * user pauses typing.
      */
     data class Loaded(
         val chats: List<ChatSummary>,
         val searchQuery: String = "",
     ) : ChatHistoryScreenState() {
-
-        /** The chats that match [searchQuery] (all of them if it is blank). */
-        val visibleChats: List<ChatSummary> = chats.filter { it.matches(searchQuery) }
+        init {
+            require(chats.isNotEmpty() || searchQuery.isNotBlank()) {
+                "Without a search, there must be chats: no chats is the Empty state"
+            }
+        }
     }
 
     /**

@@ -32,6 +32,15 @@ class RoomChatRepository(
         .distinctUntilChanged()
         .catch { error -> throw translate(error, errorMessage = "Failed to read chats") }
 
+    /**
+     * Looks in the title and in every message of each chat, not only in the last one. Case is
+     * ignored only for ASCII letters, as SQLite's LIKE does (see [ChatDao.search]).
+     */
+    override fun search(query: String): Flow<List<ChatSummary>> = dao.search(query)
+        .map { rows -> rows.map { it.toChatSummary() } }
+        .distinctUntilChanged()
+        .catch { error -> throw translate(error, errorMessage = "Failed to search chats") }
+
     /** A blank [firstMessage] (e.g. only an image was sent) creates a chat without title. */
     override suspend fun create(firstMessage: String): Long =
         translatingErrors(errorMessage = "Failed to create chat") {

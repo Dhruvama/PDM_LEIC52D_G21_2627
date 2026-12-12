@@ -19,6 +19,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -36,25 +42,60 @@ import isel.pdm.droidmentor.ui.theme.DroidMentorTheme
 import isel.pdm.droidmentor.ui.theme.LocalAppColors
 import isel.pdm.droidmentor.ui.theme.modifiers.glowBackground
 import isel.pdm.droidmentor.ui.theme.modifiers.layeredGlass
+import kotlinx.coroutines.delay
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 const val CHAT_SEARCH_FIELD_TAG = "chat_search_field"
 const val CHAT_SEARCH_MATCH_COUNT_TAG = "chat_search_match_count"
+
+/** How long the user must stop typing before the query is emitted. */
+private val DEBOUNCE_DELAY = 300.milliseconds
 
 /**
  * Glass pill to search the saved chats, with the number of matches and a button to clear it
  * once something is typed.
  *
- * @param query Text currently typed.
- * @param onQueryChange Called with the new text whenever the user types or clears it.
- * @param matchCount How many chats match [query]; shown only while [query] isn't blank.
+ * The field keeps the text itself and debounces it, so [onQueryChange] is not called on every key
+ * (each query is a new search in the database), only once the user stops typing for
+ * [debounceDelay]. The query is emitted trimmed, and only when it differs from the last one
+ * emitted; a blank text is emitted as "". The clear button emits "" at once, without debounce.
+ *
+ * The text and the last emitted query survive configuration changes and process death, so
+ * nothing is emitted again when the field is recreated: the caller must preserve the query
+ * itself (e.g. in a SavedStateHandle). If the field leaves the composition, its state is lost;
+ * when it comes back, the caller restores the query through [initialQuery].
+ *
+ * @param onQueryChange Called with the new query, trimmed, once the user stops typing or clears it.
+ * @param initialQuery The query shown when the field enters the composition. It is taken as
+ * already emitted, so it is not emitted again. Later changes are ignored.
+ * @param matchCount How many chats match the last emitted query; `null` hides the count (e.g. when
+ * there is no search).
+ * @param debounceDelay How long the user must stop typing before the query is emitted.
  */
 @Composable
 fun ChatSearchField(
-    query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    matchCount: Int = 0,
+    initialQuery: String = "",
+    matchCount: Int? = null,
+    debounceDelay: Duration = DEBOUNCE_DELAY,
 ) {
+    var searchQuery by rememberSaveable { mutableStateOf(initialQuery) }
+    // Trimmed, as emitted queries are, so that the initial query is not taken for a new one
+    var lastEmitted by rememberSaveable { mutableStateOf(initialQuery.trim()) }
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+
+    // Restarted on every key, so the delay only runs out once the user stops typing
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed != lastEmitted) {
+            delay(debounceDelay)
+            lastEmitted = trimmed
+            currentOnQueryChange(trimmed)
+        }
+    }
+
     val c = LocalAppColors.current
     val keyboard = LocalSoftwareKeyboardController.current
     val textStyle = MaterialTheme.typography.bodyLarge
@@ -69,8 +110,8 @@ fun ChatSearchField(
         Icon(Icons.Filled.Search, contentDescription = null, tint = c.textSecondary)
         Spacer(Modifier.width(12.dp))
         BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
             singleLine = true,
             textStyle = textStyle.copy(color = c.textPrimary),
             cursorBrush = SolidColor(c.accent),
@@ -82,7 +123,7 @@ fun ChatSearchField(
                 .testTag(CHAT_SEARCH_FIELD_TAG),
             decorationBox = { inner ->
                 Box {
-                    if (query.isEmpty()) {
+                    if (searchQuery.isEmpty()) {
                         Text(
                             stringResource(R.string.chat_history_search_hint),
                             style = textStyle,
@@ -93,11 +134,19 @@ fun ChatSearchField(
                 }
             },
         )
-        if (query.isNotBlank()) {
+        if (matchCount != null && searchQuery.isNotBlank()) {
             MatchCountBadge(count = matchCount)
         }
-        if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChange("") }) {
+        if (searchQuery.isNotEmpty()) {
+            IconButton(
+                onClick = {
+                    searchQuery = ""
+                    if (lastEmitted.isNotEmpty()) {
+                        lastEmitted = ""
+                        onQueryChange("")
+                    }
+                },
+            ) {
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = stringResource(R.string.chat_history_clear_search),
@@ -132,11 +181,11 @@ private fun MatchCountBadge(count: Int, modifier: Modifier = Modifier) {
 
 /** Draws the field over the app's background so the glass is visible. */
 @Composable
-private fun PreviewContent(query: String, matchCount: Int = 0, colors: AppColors = DefaultDarkColors) {
+private fun PreviewContent(query: String, matchCount: Int? = null, colors: AppColors = DefaultDarkColors) {
     DroidMentorTheme(colors = colors) {
         Box(Modifier.glowBackground(LocalAppColors.current)) {
             ChatSearchField(
-                query = query,
+                initialQuery = query,
                 onQueryChange = { },
                 matchCount = matchCount,
                 modifier = Modifier.padding(16.dp),

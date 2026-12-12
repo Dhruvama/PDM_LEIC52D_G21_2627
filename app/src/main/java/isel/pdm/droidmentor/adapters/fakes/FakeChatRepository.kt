@@ -35,6 +35,19 @@ class FakeChatRepository(
         .map { chats -> chats.sortedByDescending { it.lastUpdatedMillis } }
         .onStart { delay(500.milliseconds) } // Simulate reading from the database
 
+    /** Looks only in the title and the last message, as the fake does not keep the other messages. */
+    // TODO change this
+    override fun search(query: String): Flow<List<ChatSummary>> {
+        val text = query.trim()
+        return chats.map { list ->
+            list.filter { chat ->
+                text.isEmpty() ||
+                    chat.title?.contains(text, ignoreCase = true) == true ||
+                    chat.lastMessage.contains(text, ignoreCase = true)
+            }
+        }
+    }
+
     /** Pretends the first message was already saved, so the chat has one message. */
     override suspend fun create(firstMessage: String): Long {
         delay(200.milliseconds) // Simulate writing to the database

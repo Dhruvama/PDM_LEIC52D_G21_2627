@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -69,7 +68,8 @@ class ChatHistoryScreenViewModel(
      */
     private sealed interface ChatsRead {
         data object Reading : ChatsRead
-        data class Read(val chats: List<ChatSummary>) : ChatsRead
+        /** The chats that match [query], as listed by [ChatRepository.search]. */
+        data class Read(val chats: List<ChatSummary>, val query: String) : ChatsRead
         data class Failed(val error: PersistenceException) : ChatsRead
     }
 
@@ -87,25 +87,30 @@ class ChatHistoryScreenViewModel(
     private val chatsReadTriggers = MutableSharedFlow<Trigger>(extraBufferCapacity = 1)
 
     /**
-     * Ids of the chats whose deletion was confirmed. They are hidden from the moment the user
-     * confirms until the repository stops listing them, so they don't flash back in between.
-     * A chat whose deletion fails is removed from here, so it shows up again in its place.
+     * Ids of the chats whose deletion became final (see [commitDelete]), hidden so they don't flash
+     * back while the repository deletes them. They stay here afterward, which is harmless, as ids
+     * are never reused. If the deletion fails, the id is removed and the chat shows up again.
      */
     private val _deletingIds = MutableStateFlow<Set<Long>>(emptySet())
 
     /**
-     * The saved chats, most recent first. Each time they are read, the chats no longer listed stop
-     * being hidden, since their ids may be reused (e.g. by Room) for new chats.
+     * The search query, as last given by the screen (already debounced there), preserved in the
+     * [SavedStateHandle]. Blank means no search.
+     */
+    private val searchQuery: StateFlow<String> = savedStateHandle.getStateFlow(SEARCH_QUERY_KEY, "")
+
+    /**
+     * The saved chats that match the [searchQuery], most recent first. The search is done by the
+     * repository, which looks in every message of each chat (see [ChatRepository.search]).
+     *
+     * When the query changes, the chats of the previous one are kept until those of the new one
+     * are read, so the list does not go through loading while the user types.
      */
     private val chats: Flow<ChatsRead> = chatsReadTriggers
         .onStart { emit(Trigger.Start) }
         .flatMapLatest { trigger ->
-            repository.chats
-                .transform<List<ChatSummary>, ChatsRead> { list ->
-                    // Emitted first, so that a deleted chat is never displayed with the old list
-                    emit(ChatsRead.Read(list))
-                    _deletingIds.update { ids -> ids.filterTo(mutableSetOf()) { id -> list.any { it.id == id } } }
-                }
+            searchQuery
+                .flatMapLatest { query -> search(query) }
                 // On start, the chats are already being read, or keep their last outcome if
                 // observation is being restarted
                 .onStart { if (trigger == Trigger.Retry) emit(ChatsRead.Reading) }
@@ -114,8 +119,9 @@ class ChatHistoryScreenViewModel(
                 }
         }
 
-    /** Text currently typed in the search field, preserved in the [SavedStateHandle]. */
-    private val searchQuery: StateFlow<String> = savedStateHandle.getStateFlow(SEARCH_QUERY_KEY, "")
+    /** The chats that match [query], following every change in the repository. */
+    private fun search(query: String): Flow<ChatsRead> =
+        repository.search(query).map { ChatsRead.Read(it, query) }
 
     private val _undoableChat = MutableStateFlow<ChatSummary?>(null)
 
@@ -134,13 +140,14 @@ class ChatHistoryScreenViewModel(
      * changes.
      */
     val state: StateFlow<ChatHistoryScreenState> =
-        combine(chats, searchQuery, _undoableChat, _deletingIds) { chats, query, undoable, deleting ->
+        combine(chats, _undoableChat, _deletingIds) { chats, undoable, deleting ->
             when (chats) {
                 is ChatsRead.Reading -> Loading
                 is ChatsRead.Failed -> Error(chats.error)
                 is ChatsRead.Read -> {
                     val shown = chats.chats.filterNot { isBeingDeleted(it.id, undoable, deleting) }
-                    if (shown.isEmpty()) Empty else Loaded(shown, query)
+                    // Without a search, no chats means there are none; with one, that none match
+                    if (shown.isEmpty() && chats.query.isBlank()) Empty else Loaded(shown, chats.query)
                 }
             }
         }.stateIn(
@@ -181,10 +188,12 @@ class ChatHistoryScreenViewModel(
     }
 
     /**
-     * Implementation of the state transitions that result from the user typing in the search
-     * field. If the current state is not [Loaded], no action is taken. It relies on [state] being
-     * collected, which is the case when invoked from the UI.
-     * @param query The text in the search field.
+     * Implementation of the state transitions that result from the user changing the search
+     * query. The screen stays in [Loaded] with the chats of the previous query until those that
+     * match the new one are read. The screen debounces the typing, so this is called once the
+     * user pauses, not on every key. If the current state is not [Loaded], no action is taken.
+     * It relies on [state] being collected, which is the case when invoked from the UI.
+     * @param query The new query; blank to stop searching.
      */
     fun onSearchQueryChange(query: String) {
         if (state.value !is Loaded)
