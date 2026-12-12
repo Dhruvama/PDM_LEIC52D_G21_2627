@@ -10,6 +10,7 @@ import io.ktor.util.encodeBase64
 import io.ktor.utils.io.ByteReadChannel
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
+import isel.pdm.droidmentor.domain.chat.DailyQuotaExhaustedException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
@@ -148,6 +149,22 @@ class GeminiStreamTests {
         val engine = MockEngine { respond(content = "", status = HttpStatusCode.TooManyRequests) }
 
         assertFailsWith<RateLimitedException> { serviceWith(engine).streamReply(history).toList() }
+    }
+
+    @Test
+    fun `streamReply tells which limit a 429 is about, from its body`() = runTest {
+        val body = """{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [
+            {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+             "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier", "quotaValue": "250"}]}]}}"""
+        val engine = MockEngine {
+            respond(
+                content = body,
+                status = HttpStatusCode.TooManyRequests,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        assertFailsWith<DailyQuotaExhaustedException> { serviceWith(engine).streamReply(history).toList() }
     }
 
     @Test

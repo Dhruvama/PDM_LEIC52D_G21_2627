@@ -28,13 +28,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.domain.chat.DailyQuotaExhaustedException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.ModelNotInPlanException
 import isel.pdm.droidmentor.domain.chat.ModelUnavailableException
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.PerMinuteLimitException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import isel.pdm.droidmentor.ui.errors.failureMessage
 import isel.pdm.droidmentor.ui.theme.AppColors
 import isel.pdm.droidmentor.ui.theme.ColorPair
@@ -232,7 +235,7 @@ private fun ErrorBannerDarkPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
             ErrorBanner(
-                message = failureMessage(RateLimitedException()),
+                message = failureMessage(PerMinuteLimitException()),
                 onRetryClick = { },
                 onDismissClick = { },
             )
@@ -246,7 +249,7 @@ private fun ErrorBannerLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(Modifier.glowBackground(LocalAppColors.current).padding(vertical = 16.dp)) {
             ErrorBanner(
-                message = failureMessage(RateLimitedException()),
+                message = failureMessage(PerMinuteLimitException()),
                 onRetryClick = { },
                 onDismissClick = { },
             )
@@ -329,7 +332,7 @@ private fun StatusBannersPreviewContent() {
     ) {
         OfflineBanner()
         ErrorBanner(
-            message = failureMessage(RateLimitedException()),
+            message = failureMessage(PerMinuteLimitException()),
             onRetryClick = { },
             onDismissClick = { },
         )
@@ -338,7 +341,10 @@ private fun StatusBannersPreviewContent() {
 
 /** One failure of each kind of the remote service. */
 private val previewServiceFailures = listOf(
-    RateLimitedException(),
+    PerMinuteLimitException(),
+    DailyQuotaExhaustedException(),
+    ModelNotInPlanException(),
+    UnknownRateLimitException(),
     ServiceUnavailableException(),
     RequestTimeoutException(),
     InvalidApiKeyException(),

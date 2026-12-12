@@ -17,16 +17,41 @@ class InvalidApiKeyException(message: String? = null, cause: Throwable? = null) 
     RemoteServiceException(message, cause)
 
 /**
- * Too many requests, or the key's quota was exhausted (HTTP 429).
+ * Too many requests, or a quota of the key was exhausted (HTTP 429).
+ *
+ * The service gives the same status for limits that need very different answers from the user
+ * (wait a minute, come back tomorrow, choose another model), so each one has its own subclass.
  *
  * @property retryAfterSeconds How long the service asked to wait before trying again,
  * or `null` if it did not say.
  */
-class RateLimitedException(
+sealed class RateLimitedException(
     message: String? = null,
     cause: Throwable? = null,
     val retryAfterSeconds: Long? = null,
 ) : RemoteServiceException(message, cause)
+
+/** A per-minute limit (requests or tokens) was reached. Trying again after a short wait should work. */
+class PerMinuteLimitException(
+    message: String? = null,
+    cause: Throwable? = null,
+    retryAfterSeconds: Long? = null,
+) : RateLimitedException(message, cause, retryAfterSeconds)
+
+/** The daily quota of the key was exhausted. Trying again only works the next day, or with another model or key. */
+class DailyQuotaExhaustedException(message: String? = null, cause: Throwable? = null) :
+    RateLimitedException(message, cause)
+
+/** The key's plan has no quota at all for the chosen model (limit 0). Choosing another model may work. */
+class ModelNotInPlanException(message: String? = null, cause: Throwable? = null) :
+    RateLimitedException(message, cause)
+
+/** A limit was reached, but the service did not say which one. */
+class UnknownRateLimitException(
+    message: String? = null,
+    cause: Throwable? = null,
+    retryAfterSeconds: Long? = null,
+) : RateLimitedException(message, cause, retryAfterSeconds)
 
 /** The service failed or is overloaded (HTTP 5xx). Trying again later may work. */
 class ServiceUnavailableException(message: String? = null, cause: Throwable? = null) :

@@ -31,7 +31,7 @@ import isel.pdm.droidmentor.screens.activechat.components.ChatTopBarComponent
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import isel.pdm.droidmentor.ui.components.animations.particlelogo.ParticleLogoColors
 import isel.pdm.droidmentor.ui.theme.DefaultDarkColors
 import isel.pdm.droidmentor.ui.theme.DefaultLightColors
@@ -281,7 +281,7 @@ private fun ActiveChatScreenOfflinePreview() {
 private fun ActiveChatScreenErrorPreview() {
     DroidMentorTheme(colors = DefaultDarkColors) {
         ActiveChatScreenContent(
-            state = previewNormalState.copy(status = ChatStatus.Failed.Service(RateLimitedException(), ChatStatus.RetryAction.RequestReply)),
+            state = previewNormalState.copy(status = ChatStatus.Failed.Service(UnknownRateLimitException(), ChatStatus.RetryAction.RequestReply)),
             actions = PreviewActions,
         )
     }

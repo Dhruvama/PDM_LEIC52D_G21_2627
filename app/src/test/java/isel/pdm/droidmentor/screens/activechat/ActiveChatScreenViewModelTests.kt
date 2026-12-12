@@ -16,6 +16,7 @@ import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.LlmProviderService
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import isel.pdm.droidmentor.domain.connectivity.ConnectivityObserver
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.domain.history.ChatRepository
@@ -196,7 +197,7 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `a service failure shows its reason and keeps the user message`() = runTest(dispatcher) {
-        val llm = FakeLlmProviderService().apply { nextFailure = RateLimitedException() }
+        val llm = FakeLlmProviderService().apply { nextFailure = UnknownRateLimitException() }
         val vm = viewModel(llm)
 
         vm.type("Hello")
@@ -219,7 +220,7 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `retry after a failed reply asks again without saving the message twice`() = runTest(dispatcher) {
-        val llm = FakeLlmProviderService().apply { nextFailure = RateLimitedException() }
+        val llm = FakeLlmProviderService().apply { nextFailure = UnknownRateLimitException() }
         val vm = viewModel(llm)
         vm.type("Hello")
         advanceUntilIdle()
@@ -233,7 +234,7 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `dismissing the error returns to Idle`() = runTest(dispatcher) {
-        val llm = FakeLlmProviderService().apply { nextFailure = RateLimitedException() }
+        val llm = FakeLlmProviderService().apply { nextFailure = UnknownRateLimitException() }
         val vm = viewModel(llm)
         vm.type("Hello")
         advanceUntilIdle()
@@ -595,7 +596,7 @@ class ActiveChatScreenViewModelTests {
 
     @Test
     fun `a reply that breaks in the middle is deleted and can be asked again`() = runTest(dispatcher) {
-        val llm = FakeLlmProviderService().apply { nextFailureMidStream = RateLimitedException() }
+        val llm = FakeLlmProviderService().apply { nextFailureMidStream = UnknownRateLimitException() }
         val vm = viewModel(llm)
 
         vm.type("Hello")

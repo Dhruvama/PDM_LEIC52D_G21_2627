@@ -4,14 +4,18 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.domain.chat.DailyQuotaExhaustedException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.ModelNotInPlanException
 import isel.pdm.droidmentor.domain.chat.ModelUnavailableException
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
+import isel.pdm.droidmentor.domain.chat.PerMinuteLimitException
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 
 // The mapping remote service failure → message shown to the user, shared by the Active Chat and
 // the Settings.
@@ -68,7 +72,10 @@ fun failureMessage(error: RemoteServiceException, context: FailureContext = Fail
 @StringRes
 private fun RemoteServiceException.chatMessageRes(): Int =
     when (this) {
-        is RateLimitedException -> R.string.failure_rate_limited
+        is PerMinuteLimitException -> R.string.failure_rate_limited_per_minute
+        is DailyQuotaExhaustedException -> R.string.failure_daily_quota_exhausted
+        is ModelNotInPlanException -> R.string.failure_model_not_in_plan
+        is UnknownRateLimitException -> R.string.failure_rate_limited
         is ServiceUnavailableException, is RequestTimeoutException -> R.string.failure_server_error
         is InvalidApiKeyException -> R.string.failure_invalid_key
         is NoConnectivityException -> R.string.failure_no_connection

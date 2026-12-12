@@ -25,7 +25,7 @@ import isel.pdm.droidmentor.R
 import isel.pdm.droidmentor.data.fakes.FakeChatRepository
 import isel.pdm.droidmentor.data.fakes.FakeLlmProviderService
 import isel.pdm.droidmentor.data.fakes.FakeMessageRepository
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import isel.pdm.droidmentor.domain.history.ChatSummary
 import isel.pdm.droidmentor.screens.activechat.components.BACK_BUTTON_TAG
 import isel.pdm.droidmentor.screens.activechat.components.CANCEL_EDIT_BUTTON_TAG
@@ -349,7 +349,7 @@ class ActiveChatScreenTests {
     @Test
     fun aServiceFailureShowsTheErrorBannerAndKeepsTheMessage() {
         openSavedChat()
-        llm.nextFailure = RateLimitedException()
+        llm.nextFailure = UnknownRateLimitException()
 
         typeInComposer("Hello?")
         composeTestRule.onNodeWithTag(SEND_BUTTON_TAG).performClick()
@@ -363,7 +363,7 @@ class ActiveChatScreenTests {
     @Test
     fun retryAfterAFailureAsksAgainAndHidesTheBanner() {
         openSavedChat()
-        llm.nextFailure = RateLimitedException()
+        llm.nextFailure = UnknownRateLimitException()
         typeInComposer("Hello?")
         composeTestRule.onNodeWithTag(SEND_BUTTON_TAG).performClick()
         waitForTag(ERROR_BANNER_TAG)
@@ -379,7 +379,7 @@ class ActiveChatScreenTests {
     @Test
     fun dismissingTheErrorHidesTheBanner() {
         openSavedChat()
-        llm.nextFailure = RateLimitedException()
+        llm.nextFailure = UnknownRateLimitException()
         typeInComposer("Hello?")
         composeTestRule.onNodeWithTag(SEND_BUTTON_TAG).performClick()
         waitForTag(ERROR_BANNER_TAG)

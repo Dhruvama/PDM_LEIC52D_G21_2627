@@ -27,6 +27,9 @@
 
     <!-- Active Chat: failure messages -->
     <string name="failure_rate_limited">Too many requests. Wait a moment and try again.</string>
+    <string name="failure_rate_limited_per_minute">Gemini\'s per-minute limit was reached. Wait a minute and try again.</string>
+    <string name="failure_daily_quota_exhausted">Today\'s Gemini quota for this model is used up. Pick another model in Settings or come back tomorrow.</string>
+    <string name="failure_model_not_in_plan">Your API key\'s plan doesn\'t include this model. Pick another one in Settings.</string>
     <string name="failure_server_error">The mentor\'s server had a problem. Try again.</string>
     <string name="failure_invalid_key">Your Gemini API key was rejected. Check it in Settings.</string>
     <string name="failure_no_connection">Couldn\'t reach the mentor. Check your connection.</string>

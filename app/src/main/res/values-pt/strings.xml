@@ -25,6 +25,9 @@
 
     <!-- Active Chat: failure messages -->
     <string name="failure_rate_limited">Demasiados pedidos. Espera um momento e tenta novamente.</string>
+    <string name="failure_rate_limited_per_minute">Atingiste o limite por minuto do Gemini. Espera um minuto e tenta novamente.</string>
+    <string name="failure_daily_quota_exhausted">A quota diária do Gemini para este modelo esgotou. Escolhe outro modelo nas Definições ou volta amanhã.</string>
+    <string name="failure_model_not_in_plan">O plano da tua chave não inclui este modelo. Escolhe outro nas Definições.</string>
     <string name="failure_server_error">O servidor do mentor teve um problema. Tenta novamente.</string>
     <string name="failure_invalid_key">A tua chave da API do Gemini foi rejeitada. Verifica-a nas Definições.</string>
     <string name="failure_no_connection">Não foi possível contactar o mentor. Verifica a tua ligação.</string>

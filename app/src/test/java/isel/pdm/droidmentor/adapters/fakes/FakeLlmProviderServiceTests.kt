@@ -3,6 +3,7 @@ package isel.pdm.droidmentor.adapters.fakes
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -51,7 +52,7 @@ class FakeLlmProviderServiceTests {
     fun `a stream fails with the injected failure before any piece, then answers again`() = runTest {
         val service = FakeLlmProviderService()
         val history = historyOf("Hello")
-        service.nextFailure = RateLimitedException()
+        service.nextFailure = UnknownRateLimitException()
         val pieces = mutableListOf<String>()
 
         assertFailsWith<RateLimitedException> { service.streamReply(history).collect { pieces += it } }
@@ -64,7 +65,7 @@ class FakeLlmProviderServiceTests {
     @Test
     fun `nextFailure is reset after being thrown`() = runTest {
         val service = FakeLlmProviderService()
-        service.nextFailure = RateLimitedException()
+        service.nextFailure = UnknownRateLimitException()
 
         assertFailsWith<RateLimitedException> { wholeReplyOf(service, historyOf("Hello")) }
 
@@ -74,7 +75,7 @@ class FakeLlmProviderServiceTests {
     @Test
     fun `a stream fails with the mid-stream failure after its first piece`() = runTest {
         val service = FakeLlmProviderService()
-        service.nextFailureMidStream = RateLimitedException()
+        service.nextFailureMidStream = UnknownRateLimitException()
         val pieces = mutableListOf<String>()
 
         assertFailsWith<RateLimitedException> { service.streamReply(historyOf("Hello")).collect { pieces += it } }

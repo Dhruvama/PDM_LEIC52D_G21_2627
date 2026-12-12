@@ -93,6 +93,49 @@ internal data class GeminiCandidate(
 @Serializable
 internal data class GeminiPromptFeedback(val blockReason: String? = null)
 
+/*
+ * Error responses (e.g. 429):
+ * { "error": { "code": 429, "status": "RESOURCE_EXHAUSTED", "message": "...",
+ *     "details": [
+ *       { "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+ *         "violations": [ { "quotaMetric": "...", "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+ *                           "quotaValue": "250" } ] },
+ *       { "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "36s" } ] } }
+ */
+
+/** The body of Gemini's error responses. */
+@Serializable
+internal data class GeminiErrorBody(val error: GeminiError)
+
+/** The error of a response; only the fields used by the app are declared. */
+@Serializable
+internal data class GeminiError(
+    val code: Int? = null,
+    val status: String? = null,
+    val details: List<GeminiErrorDetail> = emptyList(),
+)
+
+/**
+ * One entry of [GeminiError.details]. Entries of different types share this class: only the
+ * fields of QuotaFailure ([violations]) and of RetryInfo ([retryDelay]) are read.
+ *
+ * @property retryDelay How long to wait, as a duration in seconds (e.g. "36s" or "36.5s").
+ */
+@Serializable
+internal data class GeminiErrorDetail(
+    @SerialName("@type") val type: String? = null,
+    val violations: List<GeminiQuotaViolation> = emptyList(),
+    val retryDelay: String? = null,
+)
+
+/** One quota that was exceeded. */
+@Serializable
+internal data class GeminiQuotaViolation(
+    val quotaId: String? = null,
+    val quotaMetric: String? = null,
+    val quotaValue: String? = null,
+)
+
 /** Gemini's role for the user's turns. */
 internal const val ROLE_USER = "user"
 

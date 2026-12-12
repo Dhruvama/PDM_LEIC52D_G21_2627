@@ -13,7 +13,7 @@ import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.chat.Author
 import isel.pdm.droidmentor.domain.chat.ChatMessage
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import isel.pdm.droidmentor.screens.activechat.components.MessageListComponent
 import isel.pdm.droidmentor.ui.components.ErrorBanner
 import isel.pdm.droidmentor.ui.components.OfflineBanner
@@ -157,7 +157,7 @@ private fun ActiveChatScreenViewOfflinePreview() =
 @Composable
 private fun ActiveChatScreenViewErrorPreview() = PreviewContent(
     previewLoadedState.copy(
-        status = ChatStatus.Failed.Service(RateLimitedException(), ChatStatus.RetryAction.RequestReply),
+        status = ChatStatus.Failed.Service(UnknownRateLimitException(), ChatStatus.RetryAction.RequestReply),
     ),
 )
 
