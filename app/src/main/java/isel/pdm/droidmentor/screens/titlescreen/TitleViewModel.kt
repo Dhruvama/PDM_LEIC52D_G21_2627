@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.adapters.datastore.SessionRepository
+import isel.pdm.droidmentor.domain.PersistenceException
 import isel.pdm.droidmentor.domain.history.ChatRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -56,7 +57,7 @@ class TitleViewModel(
     /**
      * Emits the startup [destination]: the last active chat if [restoreSession] and it still
      * exists, the Title screen otherwise. A remembered chat that no longer exists is forgotten.
-     * Any error reading them also ends on the Title screen.
+     * Failing to read or write them (a [PersistenceException]) also ends on the Title screen.
      */
     private fun decideStartupRoute() {
         viewModelScope.launch {
@@ -88,7 +89,7 @@ class TitleViewModel(
                 Log.v(logTag, "Staying on Title Screen")
                 _destination.emit(StartupDestination.StayOnTitle)
 
-            } catch (e: Exception) {
+            } catch (e: PersistenceException) {
                 Log.e(logTag, "Error deciding startup route", e)
                 _destination.emit(StartupDestination.StayOnTitle)
             }
