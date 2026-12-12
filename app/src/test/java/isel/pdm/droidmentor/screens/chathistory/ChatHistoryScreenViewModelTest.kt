@@ -493,7 +493,7 @@ class ChatHistoryScreenViewModelTest {
         viewModel.onDeleteChat(VIEW_MODELS)
 
         // Act
-        viewModel.onUndoDelete()
+        viewModel.onUndoDelete(VIEW_MODELS)
 
         // Assert
         assertNull(viewModel.undoableChat.value)
@@ -508,7 +508,7 @@ class ChatHistoryScreenViewModelTest {
         viewModel.onDeleteChat(VIEW_MODELS)
 
         // Act & Assert - While the repository is deleting it
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
         assertNull(viewModel.undoableChat.value)
         assertEquals(listOf(VIEW_MODELS.id), repository.deleteRequests)
         assertEquals(listOf(COROUTINES.id, UNTITLED.id), viewModel.shownIds())
@@ -525,10 +525,10 @@ class ChatHistoryScreenViewModelTest {
         // Arrange
         val viewModel = createViewModel()
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
 
         // Act
-        viewModel.onUndoDelete()
+        viewModel.onUndoDelete(VIEW_MODELS)
 
         // Assert
         assertEquals(listOf(COROUTINES.id, UNTITLED.id), viewModel.shownIds())
@@ -540,7 +540,7 @@ class ChatHistoryScreenViewModelTest {
         val viewModel = createViewModel()
 
         // Act
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
 
         // Assert
         assertTrue(repository.deleteRequests.isEmpty())
@@ -563,6 +563,39 @@ class ChatHistoryScreenViewModelTest {
     }
 
     @Test
+    fun `late undo expiry of a previous deletion does not make the current one final`() = runTest {
+        // Arrange - The snackbar of the first deletion goes away after the second chat was deleted
+        // but before the UI cancelled it
+        val viewModel = createViewModel()
+        viewModel.onDeleteChat(COROUTINES)
+        viewModel.onDeleteChat(VIEW_MODELS)
+
+        // Act
+        viewModel.onUndoExpired(COROUTINES)
+
+        // Assert - The second deletion can still be undone
+        assertEquals(VIEW_MODELS, viewModel.undoableChat.value)
+        assertEquals(listOf(COROUTINES.id), repository.deleteRequests)
+        viewModel.onUndoDelete(VIEW_MODELS)
+        assertEquals(listOf(VIEW_MODELS.id, UNTITLED.id), viewModel.shownIds())
+    }
+
+    @Test
+    fun `late undo of a previous deletion does not undo the current one`() = runTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.onDeleteChat(COROUTINES)
+        viewModel.onDeleteChat(VIEW_MODELS)
+
+        // Act
+        viewModel.onUndoDelete(COROUTINES)
+
+        // Assert - Neither shows up again: the first is final and the second is still undoable
+        assertEquals(VIEW_MODELS, viewModel.undoableChat.value)
+        assertEquals(listOf(UNTITLED.id), viewModel.shownIds())
+    }
+
+    @Test
     fun `deleting a chat that is being deleted has no effect`() = runTest {
         // Arrange - From now on, the view model's coroutines only run when the scheduler runs them,
         // so the published state does not yet reflect the first request when the second one
@@ -574,7 +607,7 @@ class ChatHistoryScreenViewModelTest {
 
         // Act
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
         runCurrent()
 
         // Assert - Deleted once, since the second request did not make the first one final
@@ -586,7 +619,7 @@ class ChatHistoryScreenViewModelTest {
         // Arrange
         val viewModel = createViewModel()
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
 
         // Act
         viewModel.onDeleteChat(VIEW_MODELS)
@@ -629,7 +662,7 @@ class ChatHistoryScreenViewModelTest {
         // Arrange
         val viewModel = createViewModel()
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
 
         // Act
         repository.failDelete(UnrecoverablePersistenceException())
@@ -647,7 +680,7 @@ class ChatHistoryScreenViewModelTest {
         val viewModel = createViewModel()
         viewModel.onDeleteChat(COROUTINES)
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
         repository.failDelete(UnrecoverablePersistenceException())
         repository.failDelete(UnrecoverablePersistenceException())
 
@@ -665,7 +698,7 @@ class ChatHistoryScreenViewModelTest {
         val viewModel = ChatHistoryScreenViewModel(repository, SavedStateHandle(), applicationScope)
         val collector = collectStates(viewModel)
         viewModel.onDeleteChat(VIEW_MODELS)
-        viewModel.onUndoExpired()
+        viewModel.onUndoExpired(VIEW_MODELS)
 
         // Act - The UI goes away for longer than the stop timeout, and the deletion completes
         collector.cancel()

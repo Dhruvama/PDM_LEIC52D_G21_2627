@@ -12,33 +12,34 @@ import isel.pdm.droidmentor.domain.history.ChatSummary
 /**
  * Shows "Chat deleted · Undo" in [snackbarHostState] each time [undoableChat] changes, and
  * reports whether the user undid it or let the snackbar go away.
+
  *
  * @param undoableChat The chat whose deletion can still be undone; `null` if there is none.
  * @param snackbarHostState The host the snackbar is shown in.
- * @param onUndo Called when the user taps "Undo".
- * @param onUndoExpired Called when the snackbar goes away without "Undo" being tapped.
+ * @param onUndo Called with the chat when the user taps "Undo".
+ * @param onUndoExpired Called with the chat when the snackbar goes away without "Undo" being tapped.
  */
 @Composable
 fun UndoDeleteSnackbarEffect(
     undoableChat: ChatSummary?,
     snackbarHostState: SnackbarHostState,
-    onUndo: () -> Unit,
-    onUndoExpired: () -> Unit,
+    onUndo: (ChatSummary) -> Unit,
+    onUndoExpired: (ChatSummary) -> Unit,
 ) {
     val message = stringResource(R.string.chat_history_chat_deleted)
     val undoLabel = stringResource(R.string.chat_history_undo)
 
-    // Changing the key cancels the previous snackbar; the ViewModel already made that deletion final
+    // Changing the key cancels the previous snackbar
     LaunchedEffect(undoableChat) {
-        if (undoableChat == null) return@LaunchedEffect
+        val chat = undoableChat ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
             message = message,
             actionLabel = undoLabel,
             duration = SnackbarDuration.Short,
         )
         when (result) {
-            SnackbarResult.ActionPerformed -> onUndo()
-            SnackbarResult.Dismissed -> onUndoExpired()
+            SnackbarResult.ActionPerformed -> onUndo(chat)
+            SnackbarResult.Dismissed -> onUndoExpired(chat)
         }
     }
 }

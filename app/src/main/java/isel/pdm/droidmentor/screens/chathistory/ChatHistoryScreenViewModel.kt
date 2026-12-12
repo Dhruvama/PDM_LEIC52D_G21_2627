@@ -223,19 +223,26 @@ class ChatHistoryScreenViewModel(
     }
 
     /**
-     * Implementation of the state transition that results from the user undoing the deletion:
-     * the chat shows up again, in the place it never left. If there is no deletion to undo, no
-     * action is taken.
+     * Implementation of the state transition that results from the user undoing the deletion of
+     * [chat]: it shows up again, in the place it never left. If [chat] is not the one whose
+     * deletion can be undone (e.g. a late result from the snackbar of a previous deletion, which
+     * is already final), no action is taken.
+     * @param chat The chat whose deletion the user undid.
      */
-    fun onUndoDelete() {
+    fun onUndoDelete(chat: ChatSummary) {
+        if (_undoableChat.value?.id != chat.id)
+            return
         _undoableChat.value = null
     }
 
     /**
-     * Implementation of the state transition that results from the time to undo the deletion
-     * running out (the snackbar went away): the deletion becomes final.
+     * Implementation of the state transition that results from the time to undo the deletion of
+     * [chat] running out (the snackbar went away): the deletion becomes final.
+     * @param chat The chat whose snackbar went away.
      */
-    fun onUndoExpired() {
+    fun onUndoExpired(chat: ChatSummary) {
+        if (_undoableChat.value?.id != chat.id)
+            return
         commitDelete()
     }
 

@@ -69,8 +69,8 @@ fun ChatHistoryScreen(
         onSearchChange = { viewModel.onSearchQueryChange(it) },
         onChatClick = onOpenChat,
         onDeleteChat = { viewModel.onDeleteChat(it) },
-        onUndoDelete = { viewModel.onUndoDelete() },
-        onCommitDelete = { viewModel.onUndoExpired() },
+        onUndoDelete = { viewModel.onUndoDelete(it) },
+        onCommitDelete = { viewModel.onUndoExpired(it) },
         onNewChatClick = onNewChat,
         onRetry = { viewModel.onRetry() },
         onDeleteFailureShown = { viewModel.onDeleteFailureShown() },
@@ -93,8 +93,8 @@ fun ChatHistoryScreen(
  * search field (debounced) or clears it.
  * @param onChatClick Called with the chat the user tapped, to open it.
  * @param onDeleteChat Called with the chat the user confirmed they want to delete.
- * @param onUndoDelete Called when the user taps "Undo" in the snackbar.
- * @param onCommitDelete Called when the snackbar goes away without "Undo" being tapped.
+ * @param onUndoDelete Called with the chat when the user taps "Undo" in its snackbar.
+ * @param onCommitDelete Called with the chat when its snackbar goes away without "Undo" being tapped.
  * @param onNewChatClick Called when the user taps "New chat".
  * @param onRetry Called when the user taps "Retry" after the chats could not be loaded.
  * @param onDeleteFailureShown Called once the snackbar for [deleteFailure] goes away.
@@ -108,8 +108,8 @@ private fun ChatHistoryScreenContent(
     onSearchChange: (String) -> Unit,
     onChatClick: (ChatSummary) -> Unit,
     onDeleteChat: (ChatSummary) -> Unit,
-    onUndoDelete: () -> Unit,
-    onCommitDelete: () -> Unit,
+    onUndoDelete: (ChatSummary) -> Unit,
+    onCommitDelete: (ChatSummary) -> Unit,
     onNewChatClick: () -> Unit,
     onRetry: () -> Unit,
     onDeleteFailureShown: () -> Unit,
@@ -268,10 +268,12 @@ private fun ChatHistoryScreenInteractivePreview() {
                 undoableChat?.let { chats = chats - it }
                 undoableChat = chat
             },
-            onUndoDelete = { undoableChat = null },
-            onCommitDelete = {
-                undoableChat?.let { chats = chats - it }
-                undoableChat = null
+            onUndoDelete = { chat -> if (chat == undoableChat) undoableChat = null },
+            onCommitDelete = { chat ->
+                if (chat == undoableChat) {
+                    chats = chats - chat
+                    undoableChat = null
+                }
             },
             onNewChatClick = { },
             onRetry = { },

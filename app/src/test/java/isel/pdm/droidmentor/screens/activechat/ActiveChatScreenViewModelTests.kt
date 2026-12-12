@@ -247,6 +247,7 @@ class ActiveChatScreenViewModelTests {
     fun `a storage failure puts the message back in the composer`() = runTest(dispatcher) {
         val failingChatRepository = object : ChatRepository {
             override val chats = emptyFlow<List<ChatSummary>>()
+            override fun search(query: String) = emptyFlow<List<ChatSummary>>()
             override suspend fun create(firstMessage: String): Long = throw RecoverablePersistenceException()
             override suspend fun delete(id: Long) {}
         }
