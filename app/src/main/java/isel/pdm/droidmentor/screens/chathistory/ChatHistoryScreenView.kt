@@ -14,9 +14,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import isel.pdm.droidmentor.domain.RecoverablePersistenceException
 import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
@@ -114,12 +121,15 @@ private fun ChatList(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val topPadding = contentPadding.calculateTopPadding()
     LazyColumn(
-        modifier = modifier.testTag(CHAT_HISTORY_LIST_TAG),
+        modifier = modifier
+            .fadeOutAbove(topPadding)
+            .testTag(CHAT_HISTORY_LIST_TAG),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
+            top = topPadding + 8.dp,
             // The Scaffold doesn't leave room for the FAB
             bottom = contentPadding.calculateBottomPadding() + 96.dp,
         ),
@@ -139,6 +149,34 @@ private fun ChatList(
         }
     }
 }
+
+/** How far above [fadeOutAbove]'s edge the content is already fully hidden. */
+private val FADE_ABOVE_EDGE = 16.dp
+
+/** How far below [fadeOutAbove]'s edge the content is fully opaque, matching the list's top gap. */
+private val FADE_BELOW_EDGE = 8.dp
+
+/**
+ * Hides the content drawn above [edge] (measured from the top), fading it out as it gets there,
+ * so the chats scrolling under the top bar and the search field don't show through them. What's
+ * behind the content (the glow) stays visible. Content below the list's top gap is untouched.
+ */
+private fun Modifier.fadeOutAbove(edge: Dp): Modifier = this
+    // Offscreen so DstIn masks only this content and not what's drawn behind it
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edgePx = edge.toPx()
+        drawRect(
+            // Outside startY..endY the gradient keeps its end colours: hidden above, opaque below
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color.Black),
+                startY = edgePx - FADE_ABOVE_EDGE.toPx(),
+                endY = edgePx + FADE_BELOW_EDGE.toPx(),
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 //==================================== TESTS/PREVIEWS ====================================//
 
