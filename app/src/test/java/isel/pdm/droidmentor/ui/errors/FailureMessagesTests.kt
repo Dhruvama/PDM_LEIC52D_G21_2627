@@ -1,14 +1,17 @@
 package isel.pdm.droidmentor.ui.errors
 
 import isel.pdm.droidmentor.R
+import isel.pdm.droidmentor.domain.chat.DailyQuotaExhaustedException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
+import isel.pdm.droidmentor.domain.chat.ModelNotInPlanException
 import isel.pdm.droidmentor.domain.chat.ModelUnavailableException
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.PerMinuteLimitException
 import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
+import isel.pdm.droidmentor.domain.chat.UnknownRateLimitException
 import org.junit.Test
 import kotlin.test.assertEquals
 
@@ -18,7 +21,10 @@ class FailureMessagesTests {
     /** One instance of every remote service failure. */
     private val everyFailure: List<RemoteServiceException> = listOf(
         InvalidApiKeyException(),
-        RateLimitedException(),
+        PerMinuteLimitException(),
+        DailyQuotaExhaustedException(),
+        ModelNotInPlanException(),
+        UnknownRateLimitException(),
         ServiceUnavailableException(),
         RequestTimeoutException(),
         NoConnectivityException(),
@@ -32,7 +38,10 @@ class FailureMessagesTests {
     fun `each failure in the chat has its own message`() {
         val expected = mapOf(
             InvalidApiKeyException::class to R.string.failure_invalid_key,
-            RateLimitedException::class to R.string.failure_rate_limited,
+            PerMinuteLimitException::class to R.string.failure_rate_limited_per_minute,
+            DailyQuotaExhaustedException::class to R.string.failure_daily_quota_exhausted,
+            ModelNotInPlanException::class to R.string.failure_model_not_in_plan,
+            UnknownRateLimitException::class to R.string.failure_rate_limited,
             ServiceUnavailableException::class to R.string.failure_server_error,
             RequestTimeoutException::class to R.string.failure_server_error,
             NoConnectivityException::class to R.string.failure_no_connection,
@@ -81,7 +90,10 @@ class FailureMessagesTests {
     @Test
     fun `the other failures in the settings reuse the chat's message`() {
         val reused = listOf(
-            RateLimitedException(),
+            PerMinuteLimitException(),
+            DailyQuotaExhaustedException(),
+            ModelNotInPlanException(),
+            UnknownRateLimitException(),
             ServiceUnavailableException(),
             RequestTimeoutException(),
             ModelUnavailableException(),

@@ -11,7 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.NoConnectivityException
-import isel.pdm.droidmentor.domain.chat.RateLimitedException
+import isel.pdm.droidmentor.domain.chat.PerMinuteLimitException
 import isel.pdm.droidmentor.domain.chat.RequestTimeoutException
 import isel.pdm.droidmentor.domain.chat.ServiceUnavailableException
 import isel.pdm.droidmentor.domain.chat.UnexpectedServiceException
@@ -120,11 +120,15 @@ class ApiKeyValidatorTests {
 
     @Test
     fun `too many requests (429) is rate limited and is not retried`() = runTest {
-        val recording = RecordingEngine {
-            respond("{}", HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.RetryAfter, "30"))
-        }
+        // Gemini says which quota was exceeded and how long to wait in the body, not in headers
+        val body = """{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota",
+            "details": [
+              {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+               "violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "quotaValue": "10"}]},
+              {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "30s"}]}}"""
+        val recording = answering(HttpStatusCode.TooManyRequests, body)
 
-        val error = assertFailsWith<RateLimitedException> { validatorWith(recording.engine).validate(key) }
+        val error = assertFailsWith<PerMinuteLimitException> { validatorWith(recording.engine).validate(key) }
 
         assertEquals(30L, error.retryAfterSeconds)
         assertEquals(1, recording.requests.size)
