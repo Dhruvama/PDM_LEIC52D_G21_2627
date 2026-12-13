@@ -81,9 +81,9 @@ internal suspend fun HttpResponse.toServiceException(): RemoteServiceException {
 internal fun decodeRateLimitResponse(body: String, message: String): RateLimitedException {
     val error = try {
         geminiJson.decodeFromString<GeminiErrorBody>(body).error
-    } catch (e: SerializationException) {
+    } catch (_: SerializationException) {
         // Not JSON, or not Gemini's error format
-        return UnknownRateLimitException(message, e)
+        return UnknownRateLimitException(message)
     }
     val violations = error.details.flatMap { it.violations }
     val quotaIds = violations.mapNotNull { it.quotaId }
