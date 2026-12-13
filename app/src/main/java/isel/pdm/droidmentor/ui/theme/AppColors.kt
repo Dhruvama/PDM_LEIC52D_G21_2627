@@ -63,5 +63,5 @@ data class AppColors(
 
 
 
-/** Gives every composable access to the current [AppColors]. */
+/** Gives every composable access to the current [AppColors]. If not provided, [DefaultDarkColors] is used.*/
 val LocalAppColors = staticCompositionLocalOf { DefaultDarkColors }

@@ -1,7 +1,7 @@
 package isel.pdm.droidmentor.adapters.fakes
 
 import isel.pdm.droidmentor.ui.theme.AppColors
-import isel.pdm.droidmentor.ui.theme.AppColorsRepository
+import isel.pdm.droidmentor.settings.AppColorsRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

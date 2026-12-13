@@ -1,11 +1,14 @@
 package isel.pdm.droidmentor.adapters.gemini
 
+import android.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.encodedPath
+import isel.pdm.droidmentor.buildLogTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -94,8 +97,14 @@ private fun HttpClientConfig<*>.installRetries(retryDelay: suspend (millis: Long
         retryOnExceptionIf(maxRetries = GEMINI_MAX_RETRIES) { _, cause -> cause.isRetryableNetworkError() }
         exponentialDelay(baseDelayMs = 500, maxDelayMs = 4_000, randomizationMs = 250)
         delay(retryDelay)
+        modifyRequest { request ->
+            if (retryCount > 0)
+                Log.i(logTag, "retrying ${request.url.encodedPath} ($retryCount of $GEMINI_MAX_RETRIES)")
+        }
     }
 }
+
+private val logTag = buildLogTag("GeminiHttpClient")
 
 /** Limits how long connecting and each attempt of a request may take. */
 private fun HttpClientConfig<*>.installTimeouts() {

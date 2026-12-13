@@ -61,8 +61,7 @@ private fun DrawScope.drawGlowBlob(color: Color, x: Float, y: Float, r: Float) {
 
 /** Neutral frosted glass: a fairly opaque surface fill with a subtle accent border.
  * Quieter than [glass], which is tinted with the accents and has a sheen.
- * The colors already follow the theme through [AppColors]. Except for bright mode where the border
- * is tinted white to make the glass effect
+ * The colors already follow the theme through [AppColors].
  * @param c The app colors to use.
  * @param shape The shape of the surface.
  */
@@ -133,8 +132,9 @@ fun Modifier.glass(
     )
 
 /**
- * [frostedGlass] layered over [glass]: the frosted fill mutes the accent tint and sheen,
- * while the glass rim stays on top.
+ * [frostedGlass] layered over [glass]: the frosted fill mutes the accent tint and sheen.
+ * The frosted fill and border are drawn over the glass rim, but both are translucent,
+ * so the white rim still shows faintly through them.
  *
  * @param c The app colors to use.
  * @param shape The shape of the surface.
@@ -149,11 +149,9 @@ fun Modifier.layeredGlass(
 @Preview
 @Composable
 fun GlowBackgroundDarkPreview() {
-    DroidMentorTheme {
+    DroidMentorTheme(colors = DefaultDarkColors) {
         Box(
             modifier = Modifier
-                .background(DefaultDarkColors.background)
-                .padding(16.dp)
                 .glowBackground(DefaultDarkColors)
                 .padding(32.dp)
         ) {
@@ -168,8 +166,6 @@ fun GlowBackgroundLightPreview() {
     DroidMentorTheme(colors = DefaultLightColors) {
         Box(
             modifier = Modifier
-                .background(DefaultLightColors.background)
-                .padding(16.dp)
                 .glowBackground(DefaultLightColors)
                 .padding(32.dp)
         ) {
@@ -181,7 +177,7 @@ fun GlowBackgroundLightPreview() {
 @Preview
 @Composable
 fun FrostedGlassPreview() {
-    DroidMentorTheme {
+    DroidMentorTheme(colors = DefaultDarkColors) {
         Box(
             modifier = Modifier
                 .glowBackground(DefaultDarkColors)
@@ -264,4 +260,44 @@ fun GlassDarkPreview() = GlassPreviewContent(DefaultDarkColors)
 @Preview
 @Composable
 fun GlassLightPreview() = GlassPreviewContent(DefaultLightColors)
+
+/** The [layeredGlass] modifier on a card and on a pill, over the glow background. */
+@Composable
+private fun LayeredGlassPreviewContent(c: AppColors) {
+    DroidMentorTheme(colors = c) {
+        Column(
+            Modifier
+                .width(320.dp)
+                .glowBackground(c)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .layeredGlass(c, RoundedCornerShape(20.dp))
+                    .padding(20.dp)
+            ) {
+                Text("Layered Glass Card", color = c.textPrimary)
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .layeredGlass(c, CircleShape)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Text("Layered Glass Pill", color = c.textSecondary)
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+fun LayeredGlassDarkPreview() = LayeredGlassPreviewContent(DefaultDarkColors)
+
+@Preview
+@Composable
+fun LayeredGlassLightPreview() = LayeredGlassPreviewContent(DefaultLightColors)
 

@@ -12,7 +12,7 @@ import isel.pdm.droidmentor.domain.history.ChatRepository
 import isel.pdm.droidmentor.navigation.ActiveChatSession
 import isel.pdm.droidmentor.replies.ReplyStreamer
 import isel.pdm.droidmentor.images.ImageLoader
-import isel.pdm.droidmentor.ui.theme.AppColorsRepository
+import isel.pdm.droidmentor.settings.AppColorsRepository
 import kotlinx.coroutines.CoroutineScope
 
 /**

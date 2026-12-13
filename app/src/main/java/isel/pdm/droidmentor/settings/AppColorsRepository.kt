@@ -1,6 +1,7 @@
-package isel.pdm.droidmentor.ui.theme
+package isel.pdm.droidmentor.settings
 
 import isel.pdm.droidmentor.domain.PersistenceException
+import isel.pdm.droidmentor.ui.theme.AppColors
 import kotlinx.coroutines.flow.Flow
 
 /**

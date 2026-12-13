@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 
 
@@ -84,9 +85,17 @@ fun ColorScheme.toAppColors() = AppColors(
 private fun AppColors.toColorScheme(): ColorScheme {
     val base = if (isLight) lightColorScheme() else darkColorScheme()
 
-    // Higher containers move slightly towards the text color
+    // Material orders the containers from Lowest to Highest: lightest to darkest
+    // on light themes, darkest to lightest on dark ones. Which of surface and background
+    // is lighter depends on the background (on a white one the accent tint makes the
+    // surface darker), so it is checked instead of assumed.
+    val surfaceIsLighter = surface.luminance() > background.luminance()
+    val lowest = if (isLight == surfaceIsLighter) surface else background
+    val container = if (lowest == surface) background else surface
+
+    // Higher containers continue past the container, towards the text color
     // (darker on light themes, lighter on dark ones).
-    fun raised(fraction: Float) = lerp(surface, textPrimary, fraction)
+    fun raised(fraction: Float) = lerp(container, textPrimary, fraction)
 
     // Between the two accents, so tertiary differs from primary and secondary.
     val midAccent = lerp(topAccent, bottomAccent, 0.5f)
@@ -96,7 +105,8 @@ private fun AppColors.toColorScheme(): ColorScheme {
         onPrimary = onAccent,
         primaryContainer = accentContainer,
         onPrimaryContainer = textPrimary,
-        inversePrimary = accent,
+        // Shown on inverseSurface (e.g. a Snackbar action), so it must be readable there.
+        inversePrimary = topAccent.readableOn(textPrimary),
 
         secondary = bottomAccent,
         onSecondary = bottomAccent.contentColor(),
@@ -119,13 +129,13 @@ private fun AppColors.toColorScheme(): ColorScheme {
         inverseSurface = textPrimary,
         inverseOnSurface = background,
 
-        surfaceContainerLowest = background,
-        surfaceContainerLow = lerp(background, surface, 0.5f),
-        surfaceContainer = surface,
+        surfaceContainerLowest = lowest,
+        surfaceContainerLow = lerp(lowest, container, 0.5f),
+        surfaceContainer = container,
         surfaceContainerHigh = raised(0.04f),
         surfaceContainerHighest = raised(0.08f),
 
-        outline = border,
+        outline = lerp(surface, textPrimary, 0.4f).readableOn(surface),
         outlineVariant = borderSubtle,
     )
 }

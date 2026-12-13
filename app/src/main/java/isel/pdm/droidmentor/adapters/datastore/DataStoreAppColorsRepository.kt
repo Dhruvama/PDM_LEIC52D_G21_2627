@@ -11,7 +11,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import isel.pdm.droidmentor.domain.UnrecoverablePersistenceException
 import isel.pdm.droidmentor.ui.theme.AppColors
-import isel.pdm.droidmentor.ui.theme.AppColorsRepository
+import isel.pdm.droidmentor.settings.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch

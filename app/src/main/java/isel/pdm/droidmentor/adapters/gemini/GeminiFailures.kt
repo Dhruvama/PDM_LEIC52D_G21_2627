@@ -1,9 +1,12 @@
 package isel.pdm.droidmentor.adapters.gemini
 
+import android.util.Log
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.HttpStatusCode
+import isel.pdm.droidmentor.buildLogTag
 import isel.pdm.droidmentor.domain.chat.DailyQuotaExhaustedException
 import isel.pdm.droidmentor.domain.chat.InvalidApiKeyException
 import isel.pdm.droidmentor.domain.chat.ModelNotInPlanException
@@ -22,7 +25,10 @@ import java.net.SocketTimeoutException
 import kotlin.math.ceil
 
 // The translation of the failures of the requests to Gemini into service exceptions, as required
-// by the contracts. The messages carry only the HTTP status, never the API key or the body.
+// by the contracts. The messages and the logs carry only the HTTP status, the path and the types
+// of the failures, never the API key or the body.
+
+private val logTag = buildLogTag("GeminiFailures")
 
 /** The reason in the body of Gemini's 400 responses when the API key is not valid. */
 private const val INVALID_KEY_REASON = "API_KEY_INVALID"
@@ -49,7 +55,7 @@ private const val NO_QUOTA = "0"
  */
 internal suspend fun HttpResponse.toServiceException(): RemoteServiceException {
     val message = "Gemini request failed ($status)"
-    return when {
+    val exception = when {
         status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden ->
             InvalidApiKeyException(message)
         status == HttpStatusCode.BadRequest && INVALID_KEY_REASON in bodyAsText() ->
@@ -61,6 +67,8 @@ internal suspend fun HttpResponse.toServiceException(): RemoteServiceException {
         status.value in 500..599 -> ServiceUnavailableException(message)
         else -> UnexpectedServiceException(message)
     }
+    Log.w(logTag, "${call.request.url.encodedPath} failed with $status: ${exception::class.simpleName}")
+    return exception
 }
 
 /**
@@ -108,9 +116,14 @@ private fun String.toWholeSecondsOrNull(): Long? =
  * Timeouts are also [IOException]s, but mean that Gemini is slow, not that the device is offline.
  * Failing to connect in time counts as offline, since Gemini was never reached.
  */
-internal fun Throwable.toServiceFailure(): Throwable = when (this) {
-    is HttpRequestTimeoutException, is SocketTimeoutException ->
-        RequestTimeoutException("Gemini took too long to answer", this)
-    is IOException -> NoConnectivityException("Gemini could not be reached", this)
-    else -> this
+internal fun Throwable.toServiceFailure(): Throwable {
+    val failure = when (this) {
+        is HttpRequestTimeoutException, is SocketTimeoutException ->
+            RequestTimeoutException("Gemini took too long to answer", this)
+        is IOException -> NoConnectivityException("Gemini could not be reached", this)
+        else -> return this
+    }
+    // Only the types: the message of a network error may carry the request's details
+    Log.w(logTag, "request failed with ${this::class.simpleName}: ${failure::class.simpleName}")
+    return failure
 }

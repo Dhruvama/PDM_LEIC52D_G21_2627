@@ -15,7 +15,7 @@ import isel.pdm.droidmentor.domain.chat.RemoteServiceException
 import isel.pdm.droidmentor.domain.settings.ApiKeyRules
 import isel.pdm.droidmentor.domain.settings.MentorSettings
 import isel.pdm.droidmentor.ui.theme.AppColors
-import isel.pdm.droidmentor.ui.theme.AppColorsRepository
+import isel.pdm.droidmentor.settings.AppColorsRepository
 import isel.pdm.droidmentor.ui.theme.ColorPair
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
